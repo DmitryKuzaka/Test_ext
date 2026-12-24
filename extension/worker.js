@@ -25,9 +25,10 @@ async function preferences() {
   await trusted;
   return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed});
 }
-async function active() {
-  const [tab] = await chrome.tabs.query({active:true,windowId});
-  if (!tab || !/^(https?|file):/.test(tab.url || "")) throw Error(access);
+async function sourceTab(run) {
+  run.signal.throwIfAborted();
+  const tab = await chrome.tabs.get(run.id);
+  if (tab.windowId !== windowId || !/^(https?|file):/.test(tab.url || "")) throw Error(access);
   return tab;
 }
 async function inject(target,func,...args) {
@@ -43,9 +44,10 @@ async function digest(text) {
 }
 async function verify(run) {
   run.signal.throwIfAborted();
-  const tab = await active();
+  const tab = await sourceTab(run);
   run.signal.throwIfAborted();
   if (tab.id !== run.id || tab.url !== run.page.url) throw Error("Страница изменилась");
+  return tab;
 }
 async function scan(run,tab) {
   run.signal.throwIfAborted();
@@ -76,11 +78,69 @@ async function remember(run,answers,completed) {
   await store.set({[run.historyKey]:{pages:run.pages,updated:Date.now()}});
 }
 
-async function move(run,point) {
-  if (!run.mouse) return;
-  await verify(run);
-  if (!(await chrome.windows.get(windowId)).focused) throw Error("Верните окно Chrome на передний план");
-  await moveSystemCursor(point,run.speed,run.signal);
+// Leaving the tab cancels only the current movement, never the model request.
+function away(run) {
+  if (run.away) return;
+  run.away = true;
+  run.epoch++;
+  run.motion?.abort();
+}
+async function focused(run) {
+  const epoch = run.epoch;
+  const [tab,win] = await Promise.all([sourceTab(run),chrome.windows.get(windowId)]);
+  run.signal.throwIfAborted();
+  if (epoch !== run.epoch) return false;
+  if (!tab.active || !win.focused || win.state==="minimized") {
+    away(run);
+    return false;
+  }
+  if (run.away) {
+    run.away = false;
+    run.resumeAt = performance.now()+10000;
+  }
+  return true;
+}
+async function foreground(run) {
+  const original = view.text;
+  let paused = false;
+  for (;;) {
+    await verify(run);
+    const ready = await focused(run);
+    const seconds = Math.ceil((run.resumeAt-performance.now())/1000);
+    if (ready && seconds<=0) {
+      if (paused) status(original);
+      return run.epoch;
+    }
+    const message = ready ? "Продолжу через "+seconds+" с" : "Жду возврата к тесту…";
+    if (view.text!==message) status(message);
+    paused = true;
+    await delay(ready ? 200 : 450);
+  }
+}
+async function interact(run,prepare,apply) {
+  for (;;) {
+    const epoch = await foreground(run);
+    const item = await prepare();
+    if (item.paused) { away(run); continue; }
+    if (!item.point) return item;
+    if (epoch!==run.epoch || !(await focused(run))) continue;
+    if (run.mouse) {
+      run.motion = new AbortController();
+      try {
+        await moveSystemCursor(item.point,run.speed,AbortSignal.any([run.signal,run.motion.signal]));
+      } catch (e) {
+        run.signal.throwIfAborted();
+        if (epoch!==run.epoch) continue;
+        if (e.cause==="focus" || !(await focused(run))) { away(run); continue; }
+        throw e;
+      } finally { run.motion = null; }
+    }
+    await verify(run);
+    if (!(await focused(run)) || epoch!==run.epoch) continue;
+    const result = await apply(item);
+    if (!result.paused) return result;
+    away(run);
+  }
 }
 async function fill(run,answers,completed) {
   const {token,target} = run.page;
@@ -89,15 +149,11 @@ async function fill(run,answers,completed) {
     for (const action of item.actions) {
       await verify(run);
       const use = async prepare=>(await inject(target,useField,token,action,prepare,i<completed)).result;
-      let res = await use(true);
-      for (let step=0; step<2 && res.point; step++) {
-        await move(run,res.point);
-        await verify(run);
-        res = await use(false);
-        if (!res.opened || step) break;
+      const apply = ()=>interact(run,()=>use(true),()=>use(false));
+      let res = await apply();
+      if (res.opened) {
         await delay(320);
-        await verify(run);
-        res = await use(true);
+        res = await apply();
       }
       if (!res.ok) throw Error("Проверьте изменённое поле");
     }
@@ -112,7 +168,20 @@ async function ask(run) {
   const key = local ? null : (await store.get("key")).key;
   if (!local && !key) throw Error("Сохраните ключ в настройках Квиза");
   await verify(run);
-  const image = run.shot ? await chrome.tabs.captureVisibleTab(windowId,{format:"jpeg",quality:90}) : null;
+  let image = null;
+  if (run.shot) {
+    // Never send a screenshot of a different tab, even on a mid-capture switch.
+    for (;;) {
+      const epoch = await foreground(run);
+      try {
+        image = await chrome.tabs.captureVisibleTab(windowId,{format:"jpeg",quality:90});
+      } catch (e) {
+        if (epoch===run.epoch && await focused(run)) throw e;
+      }
+      if (epoch===run.epoch && await focused(run) && image) break;
+      image = null;
+    }
+  }
   await verify(run);
   // A slow local model must survive closing the toolbar popup and the
   // service worker's 30-second limit on pending fetch responses.
@@ -169,7 +238,7 @@ async function waitForPage(run, initialTab) {
   for (let retry=0; initialTab || retry<24; retry++) {
     if (retry || !initialTab) await delay(initialTab && !previous ? 800 : 300);
     run.signal.throwIfAborted();
-    const tab = await active();
+    const tab = await sourceTab(run);
     if (tab.id !== run.id || new URL(tab.url).origin !== source.origin ||
         (source.protocol === "file:" && tab.url !== source.href)) throw Error("Вкладка изменилась");
     if (tab.status === "loading" && !initialTab) continue;
@@ -202,23 +271,26 @@ async function advance(run,actions) {
   if (progress && progress[0]>=progress[1]) return status("Готово · тест не отправлен");
   const button = async click=>(await inject(target,advanceQuiz,token,actions,click)).result;
   for (let step=0; step<2; step++) {
-    let control;
-    for (let retry=0; retry<(step ? 14 : 5); retry++) {
-      await delay(180);
-      await verify(run);
-      control = await button(false);
-      if (control.switched) return waitForPage(run);
-      if (control.point || control.last || control.changed) break;
-    }
-    if (!control.point) {
-      if (control.changed) return status("Ответ изменился");
+    const result = await interact(run,async ()=>{
+      for (let retry=0; retry<(step ? 14 : 5); retry++) {
+        await delay(180);
+        await verify(run);
+        if (run.away || run.resumeAt>performance.now()) return {paused:true};
+        const control = await button(false);
+        if (Object.keys(control).length) return control;
+      }
+      return {};
+    },async control=>{
+      run.advancing = control.kind === "next";
+      const clicked = await button(true);
+      if (!clicked.clicked) run.advancing = false;
+      return clicked;
+    });
+    if (result.switched) return waitForPage(run);
+    if (!result.clicked) {
+      if (result.changed) return status("Ответ изменился");
       return status(progress && progress[0]<progress[1] ? "Проверьте переход вручную" : "Готово · тест не отправлен");
     }
-    await move(run,control.point);
-    await verify(run);
-    run.advancing = control.kind === "next";
-    const result = await button(true);
-    if (!result.clicked) return status("Переход остановлен");
     if (result.clicked === "next") {
       const next = await waitForPage(run);
       run.advancing = false;
@@ -226,18 +298,17 @@ async function advance(run,actions) {
     }
   }
 }
-async function start(commandId) {
+async function start(commandId,tabId) {
   const controller = new AbortController();
-  const run = {controller,signal:controller.signal,seen:new Set()};
+  const run = {id:tabId,controller,signal:controller.signal,seen:new Set(),epoch:0,resumeAt:0,waiting:true};
   current = run;
   view = {windowId,commandId};
   running(true);
   status("Ищу вопросы…");
   try {
     Object.assign(run,await preferences());
-    const tab = await active();
-    run.id = tab.id;
-    run.waiting = true;
+    const tab = await sourceTab(run);
+    await focused(run);
     run.page = await waitForPage(run,tab);
     run.waiting = false;
     await verify(run);
@@ -274,6 +345,7 @@ const stop = ()=>current?.controller.abort();
 chrome.storage.onChanged.addListener((changes,area)=>{
   if (current && area==="local") {
     if (changes.speed) current.speed = changes.speed.newValue;
+    if (changes.shot && current.waiting) current.shot = !!changes.shot.newValue;
     if (changes.mouse) stop();
   }
   if (area!=="session") return;
@@ -281,7 +353,8 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   if (!command || !Number.isInteger(command.windowId) || Date.now()-command.at>5000) return;
   if (command.type==="start" && !current) {
     windowId = command.windowId;
-    start(command.id);
+    if (!Number.isInteger(command.tabId)) return update({windowId,commandId:command.id,running:false,error:true,text:access});
+    start(command.id,command.tabId);
     return;
   }
   if (command.type==="stop") stop();
@@ -295,9 +368,18 @@ chrome.storage.session.get("view").then(({view:previous})=>{
   view = {windowId:previous.windowId,text:"Остановлено"};
   running(false);
 });
+function refreshFocus(run) {
+  focused(run).catch(()=>{ if (run===current) away(run); });
+}
+chrome.windows.onFocusChanged.addListener(id=>{
+  if (!current) return;
+  if (id!==windowId) away(current);
+  else refreshFocus(current);
+});
 chrome.tabs.onActivated.addListener(info=>{
   if (info.windowId !== windowId) return;
-  if (current) stop();
+  if (current && current.id!==info.tabId) away(current);
+  else if (current) refreshFocus(current);
   else update({text:"",hint:""});
 });
 chrome.tabs.onUpdated.addListener((id,change)=>{

@@ -39,7 +39,7 @@ export function moveSystemCursor(point,speed,signal) {
     });
     port.onMessage.addListener(result=>{
       if (result?.ok && result.version === 2) finish();
-      else finish(new Error(messages[result?.reason] || install));
+      else finish(new Error(messages[result?.reason] || install,{cause:result?.reason}));
     });
     signal.addEventListener("abort",cancel,{once:true});
     // Older hosts do not recognize target, so they cannot perform a fast move.

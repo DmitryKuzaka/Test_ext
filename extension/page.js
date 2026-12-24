@@ -181,8 +181,9 @@ export function scanPage(token) {
     return center(el).every((v,i)=>Math.abs(v-point[i])<=3);
   }
   function use(action, prepare, replay) {
+    if (document.hidden) return {paused:true};
     const rec = records.get(action.field);
-    if (!rec || document.hidden || !unchanged(rec)) return {skipped:true};
+    if (!rec || !unchanged(rec)) return {skipped:true};
     const {el, field, group} = rec;
     const type = field.type, v = action.value;
     if (choice(type) && !group.fields.every(f => unchanged(records.get(f.id)))) return {skipped:true};
@@ -236,7 +237,7 @@ export function scanPage(token) {
   // Never treat model text as a selector or a navigation command.
   let pending, checked = !!reviewed;
   function advance(actions, click) {
-    if (document.hidden) return {};
+    if (document.hidden) return {paused:true};
     if (progress && progress[0] >= progress[1]) return {last:true};
     if (!shown(containerBox) || (!reviewed && (!first?.el.isConnected || !shown(target(first.el))))) {
       return {switched:true};
@@ -287,7 +288,9 @@ export function scanPage(token) {
   globalThis.__quiz = {token, use, advance};
   const visualQuestion = testPad ? !!padQuestion : !groups.length && (
     !!Array.from(document.querySelectorAll('.question,.qtext,.question-text,[data-question],canvas')).find(shown) ||
-    /[?？]|\d\s*[-+*/×÷=]\s*\d/.test(document.body?.innerText.slice(0,4000) || ""));
+    !!Array.from(document.images).find(img=>shown(img) && img.width>=300 && img.height>=160 &&
+      (img.closest("main,article") || document.body?.children.length===1)) ||
+    /[?？]|\d\s*[-+*/×÷=]\s*\d/.test(document.body?.innerText?.slice(0,4000) || ""));
   return {groups,progress,reviewed:!!reviewed, testId:quizList?.closest("[id]")?.id || containerBox?.dataset.quizId || "",
     visualQuestion,unsupported:!!padQuestion && !groups.length,
     sensitive: !!Array.from(document.querySelectorAll('input[type=password],input[autocomplete^="cc-"]')).find(shown)};

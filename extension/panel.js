@@ -34,7 +34,8 @@ button.onclick = async ()=>{
   button.disabled = true;
   watchdog = setTimeout(unavailable,5000);
   try {
-    await chrome.storage.session.set({command:{type,windowId,id:pending,at:Date.now()}});
+    const [tab] = await chrome.tabs.query({active:true,windowId});
+    await chrome.storage.session.set({command:{type,windowId,tabId:tab?.id,id:pending,at:Date.now()}});
   } catch { unavailable(); }
 };
 document.addEventListener("keydown",e=>{ if (e.key==="Escape" && running) button.click(); });
