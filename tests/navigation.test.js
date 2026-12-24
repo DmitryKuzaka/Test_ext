@@ -78,7 +78,7 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   if (process.env.PREVIEW) await panel.locator("body").screenshot({path:"tests/nav.png"});
   await click("#solve");
   if (!publicDemo) {
-    await quiz.locator("input[name=a]:checked").waitFor({timeout:8000});
+    await quiz.waitForFunction(()=>document.querySelector("input[name=a]")?.checked,null,{timeout:10000});
     await panel.reload();
     await panel.waitForSelector("#solve:enabled");
     assert.equal(await panel.locator("#solve").textContent(),"Остановить");
@@ -103,7 +103,7 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
     assert.equal(await quiz.locator("input[name=b]").isChecked(),true);
     await quiz.reload();
     await click("#solve");
-    await quiz.locator("input[name=a]:checked").waitFor();
+    await quiz.waitForFunction(()=>document.querySelector("input[name=a]")?.checked,null,{timeout:10000});
     await click("#solve");
     await panel.waitForFunction(()=>document.querySelector("#solve").textContent==="Запустить");
     assert.equal(await quiz.locator("input[name=b]").count(),0);

@@ -285,7 +285,11 @@ export function scanPage(token) {
     return {clicked:kind};
   }
   globalThis.__quiz = {token, use, advance};
+  const visualQuestion = testPad ? !!padQuestion : !groups.length && (
+    !!Array.from(document.querySelectorAll('.question,.qtext,.question-text,[data-question],canvas')).find(shown) ||
+    /[?？]|\d\s*[-+*/×÷=]\s*\d/.test(document.body?.innerText.slice(0,4000) || ""));
   return {groups,progress,reviewed:!!reviewed, testId:quizList?.closest("[id]")?.id || containerBox?.dataset.quizId || "",
+    visualQuestion,unsupported:!!padQuestion && !groups.length,
     sensitive: !!Array.from(document.querySelectorAll('input[type=password],input[autocomplete^="cc-"]')).find(shown)};
 }
 

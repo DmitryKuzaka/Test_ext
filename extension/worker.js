@@ -109,7 +109,6 @@ async function ask(run) {
   const {groups} = run.page;
   const {signal} = run;
   const local = run.provider !== "deepseek";
-  if (!groups.length && !run.shot) throw Error("Поля не найдены");
   const key = local ? null : (await store.get("key")).key;
   if (!local && !key) throw Error("Сохраните ключ в настройках Квиза");
   await verify(run);
@@ -162,22 +161,37 @@ async function answer(run) {
   return answers.flatMap(a=>a.actions);
 }
 
-async function waitForPage(run) {
-  const source = new URL(run.page.url);
-  let previous;
-  for (let retry=0; retry<24; retry++) {
-    await delay(300);
+// The first question can appear long after the popup closes. Only accept
+// a stable document in the original tab and origin, even across a reload.
+async function waitForPage(run, initialTab) {
+  const source = new URL((initialTab || run.page).url);
+  let previous, failures=0;
+  for (let retry=0; initialTab || retry<24; retry++) {
+    if (retry || !initialTab) await delay(initialTab && !previous ? 800 : 300);
     run.signal.throwIfAborted();
     const tab = await active();
     if (tab.id !== run.id || new URL(tab.url).origin !== source.origin ||
         (source.protocol === "file:" && tab.url !== source.href)) throw Error("Вкладка изменилась");
-    if (tab.status === "loading") continue;
-    const page = await scan(run,tab);
-    if (!page.groups.length || run.seen.has(page.fingerprint)) {
+    if (tab.status === "loading" && !initialTab) continue;
+    let page;
+    try {
+      page = await scan(run,tab);
+      failures=0;
+    } catch (e) {
+      if (e.message!==access || ++failures>3) throw e;
+      previous=null;
+      continue;
+    }
+    const ready = page.groups.length || page.reviewed || (initialTab && run.shot && page.visualQuestion);
+    if (!ready || run.seen.has(page.fingerprint)) {
+      if (initialTab) {
+        const message = page.unsupported ? "Откройте варианты ответа или включите снимок вкладки" : "Жду вопросы…";
+        if (view.text!==message) status(message);
+      }
       previous = null;
       continue;
     }
-    if (previous?.fingerprint === page.fingerprint &&
+    if (previous?.url === page.url && previous.fingerprint === page.fingerprint &&
         previous.target.documentIds[0] === page.target.documentIds[0]) return page;
     previous = page;
   }
@@ -223,7 +237,10 @@ async function start(commandId) {
     Object.assign(run,await preferences());
     const tab = await active();
     run.id = tab.id;
-    run.page = await scan(run,tab);
+    run.waiting = true;
+    run.page = await waitForPage(run,tab);
+    run.waiting = false;
+    await verify(run);
     await openHistory(run);
     while (run.page) {
       run.signal.throwIfAborted();
@@ -284,6 +301,6 @@ chrome.tabs.onActivated.addListener(info=>{
   else update({text:"",hint:""});
 });
 chrome.tabs.onUpdated.addListener((id,change)=>{
-  if (current?.id===id && !current.advancing && (change.status==="loading" || change.url)) stop();
+  if (current?.id===id && !current.waiting && !current.advancing && (change.status==="loading" || change.url)) stop();
 });
 chrome.tabs.onRemoved.addListener(id=>{ if (id===current?.id) stop(); });
