@@ -198,11 +198,11 @@ async function advance(run,actions) {
     }
   }
 }
-async function start() {
+async function start(commandId) {
   const controller = new AbortController();
   const run = {controller,signal:controller.signal,seen:new Set()};
   current = run;
-  view = {windowId};
+  view = {windowId,commandId};
   running(true);
   status("Ищу вопросы…");
   try {
@@ -237,18 +237,27 @@ async function start() {
 }
 
 const stop = ()=>current?.controller.abort();
+// The session store is private to extension contexts. Its change event wakes
+// a suspended worker even if the popup is already closed.
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if (area!=="session") return;
+  const command = changes.command?.newValue;
+  if (!command || !Number.isInteger(command.windowId) || Date.now()-command.at>5000) return;
+  if (command.type==="start" && !current) {
+    windowId = command.windowId;
+    start(command.id);
+    return;
+  }
+  if (command.type==="stop") stop();
+  update({commandId:command.id,running:!!current});
+});
 chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
-  if (sender.url !== chrome.runtime.getURL("panel.html")) return;
-  if (msg.type==="start" && !current && Number.isInteger(msg.windowId)) {
-    windowId = msg.windowId;
-    start();
-  }
-  if (msg.type==="stop") stop();
-  if (msg.type==="state" && !current) {
-    chrome.storage.session.get("view").then(({view})=>respond({...view,running:false}));
-    return true;
-  }
-  respond(view);
+  if (sender.url === chrome.runtime.getURL("inference.html") && msg.type==="working") respond(true);
+});
+chrome.storage.session.get("view").then(({view:previous})=>{
+  if (!previous?.running || current || view.commandId) return;
+  view = {windowId:previous.windowId,text:"Остановлено"};
+  running(false);
 });
 chrome.tabs.onActivated.addListener(info=>{
   if (info.windowId !== windowId) return;

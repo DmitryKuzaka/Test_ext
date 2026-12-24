@@ -33,6 +33,8 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   const tab=(await c.send("Target.getTargets",{filter:[{type:"tab"}]})).targetInfos.find(t=>t.type==="tab" && t.url===quiz.url());
   await c.send("Extensions.triggerAction",{id,targetId:tab.targetId});
   const panel=await ctx.newPage();
+  const errors=[];
+  panel.on("pageerror",error=>errors.push(error.message));
   await relay(panel);
   let calls=0;
   await ctx.route("http://127.0.0.1:11434/api/chat",async r=>{
@@ -51,6 +53,21 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   await panel.setViewportSize({width:350,height:570});
   await panel.evaluate(()=>chrome.storage.local.set({mouse:false}));
   await quiz.bringToFront();
+  if (!publicDemo) {
+    // Test the first click with no running receiver in this isolated Chrome profile.
+    const debug=await ctx.newCDPSession(panel);
+    await debug.send("ServiceWorker.enable");
+    const stopped=new Promise(resolve=>{
+      debug.on("ServiceWorker.workerVersionUpdated",({versions})=>{
+        if (versions.some(v=>v.scriptURL==="chrome-extension://"+id+"/worker.js" && v.runningStatus==="stopped")) resolve();
+      });
+    });
+    await debug.send("ServiceWorker.stopAllWorkers");
+    await stopped;
+    await debug.detach();
+    await panel.reload();
+    await panel.waitForSelector("#solve:enabled",{timeout:5000});
+  }
   const click=selector=>panel.locator(selector).evaluate(el=>el.click());
   assert.equal(await panel.locator("button").count(),1);
   const box=await panel.locator("body").boundingBox();
@@ -105,5 +122,6 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
     assert.notEqual(await quiz.title(),"submitted");
     assert.equal(calls,3);
   }
+  assert.deepEqual(errors,[]);
 });
 
