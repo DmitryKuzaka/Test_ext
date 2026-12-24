@@ -90,10 +90,14 @@ async function fill(run,answers,completed) {
       await verify(run);
       const use = async prepare=>(await inject(target,useField,token,action,prepare,i<completed)).result;
       let res = await use(true);
-      if (res.point) {
+      for (let step=0; step<2 && res.point; step++) {
         await move(run,res.point);
         await verify(run);
         res = await use(false);
+        if (!res.opened || step) break;
+        await delay(320);
+        await verify(run);
+        res = await use(true);
       }
       if (!res.ok) throw Error("Проверьте изменённое поле");
     }

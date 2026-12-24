@@ -4,11 +4,22 @@ export function scanPage(token) {
   const text = el => el?.getClientRects().length ? clean(el.innerText) : "";
   const labelledBy = el => (el.getAttribute("aria-labelledby") || "").split(/\s+/)
     .map(id => text(document.getElementById(id))).filter(Boolean).join(" ");
-  const label = el => labelledBy(el) || clean(el.getAttribute("aria-label")) ||
+  const label = el => dropdown(el) ? clean(el.labels?.[0]?.textContent) :
+    labelledBy(el) || clean(el.getAttribute("aria-label")) ||
     text(el.labels?.[0]) || text(el.closest("label")) || clean(el.placeholder);
   const shown = el => !!el?.getClientRects().length && el.getBoundingClientRect().width > 0 &&
     getComputedStyle(el).visibility === "visible" && !el.closest('[hidden],[inert],[aria-hidden="true"]');
-  const target = el => shown(el) && getComputedStyle(el).opacity !== "0" ? el : el.labels?.[0] || el;
+  const testPad = document.querySelector("form#testform .otp-item-view-page");
+  const padQuestion = testPad && Array.from(testPad.querySelectorAll(".otp-item-view-question")).find(shown);
+  const dropdown = el => testPad && el.matches('input[type=radio]') &&
+    el.closest('.otp-item-view-question .otp-inter-dict > .container:not([dsbld="1"])');
+  const trigger = el => dropdown(el)?.parentElement?.querySelector(":scope > .lbl");
+  function target(el) {
+    const menu = dropdown(el);
+    if (menu) return shown(menu) ? el.labels?.[0] : trigger(el);
+    if (testPad && el.closest("label.otp-input")) return el.closest("label.otp-input");
+    return shown(el) && getComputedStyle(el).opacity !== "0" ? el : el.labels?.[0] || el;
+  }
   const choice = t => t === "radio" || t === "checkbox";
   function typeOf(el) {
     if (el.matches(":disabled,[readonly],[aria-disabled=true]") || el.closest('[aria-disabled=true],nav,header,footer,[role=search]')) return;
@@ -33,7 +44,7 @@ export function scanPage(token) {
     ("checked" in el ? el.checked : el.getAttribute("aria-checked") === "true") :
     type === "select" ? el.selectedIndex : el.isContentEditable ? el.innerText : el.value;
 
-  const containerSelector = 'fieldset,.que,.question,.quiz-question,.question-container,[data-question-id],[data-question],.formulation';
+  const containerSelector = 'fieldset,.que,.question,.quiz-question,.question-container,[data-question-id],[data-question],.formulation,.otp-item-view-question';
   const heading = "legend,h1,h2,h3,h4,[role=heading],.qtext,.question-text,[data-question-text]";
   function container(el, type) {
     const moodle = el.closest(".formulation,.que");
@@ -68,6 +79,19 @@ export function scanPage(token) {
     return "";
   }
   function prompt(root, el, type) {
+    const sentence = el.closest(".otp-item-view-question .fillinblank-contrainer");
+    if (sentence) {
+      // Keep every blank in context without adding menu labels or typed answers.
+      const slots = [...sentence.querySelectorAll('input:not([type=hidden]),select,.otp-inter-dict')]
+        .filter(node=>!node.parentElement.closest(".otp-inter-dict"));
+      const index = slots.indexOf(el.closest(".otp-inter-dict") || el);
+      if (index>=0) {
+        const copy = sentence.cloneNode(true);
+        copy.querySelectorAll("script,style,.input-auto-width-container").forEach(n=>n.remove());
+        copy.querySelectorAll("input:not([type=hidden]),select,.otp-inter-dict").forEach(n=>n.replaceWith(" ___ "));
+        return (clean(copy.textContent).slice(0,2300)+" (пропуск "+(index+1)+" из "+slots.length+")");
+      }
+    }
     const title = text(root.querySelector(".qtext,.question-text,[data-question-text],legend")) ||
       labelledBy(root) || text(root.querySelector("[role=heading]"));
     if (title) return title.slice(0,2500);
@@ -95,8 +119,9 @@ export function scanPage(token) {
   const quizList = document.querySelector(".quizArea .questions");
   const activeQuestion = Array.from(quizList?.querySelectorAll(":scope > .question.active:not(.complete)") || []).find(shown);
   const reviewed = !activeQuestion && Array.from(quizList?.querySelectorAll(".question.complete .nextQuestion") || []).find(shown)?.closest(".question");
-  const scope = activeQuestion || reviewed || quizList || document;
+  const scope = testPad || activeQuestion || reviewed || quizList || document;
   for (const el of scope.querySelectorAll(selector)) {
+    if (testPad && !el.closest(".otp-item-view-question")) continue;
     if (quizList && el.closest(".question.complete")) continue;
     const type = typeOf(el);
     if (!allowed(el, type)) continue;
@@ -134,7 +159,8 @@ export function scanPage(token) {
   const questionBox = reviewed || first?.el.closest(".question");
   const outer = first?.el.closest('form,.quiz,[data-quiz],.quizArea,.test,[role=form],#quiz,.quiz-container,.test-container');
   const containerBox = activeQuestion || reviewed || outer || first?.root.parentElement?.closest("section,article,main") || first?.root;
-  const counterText = text(questionBox?.querySelector(".question__count")) ||
+  const counterText = text(padQuestion?.querySelector(".otp-item-view-prbar .text")) ||
+    text(questionBox?.querySelector(".question__count")) ||
     text(containerBox?.querySelector(".progress,.counter,[data-progress],[role=progressbar],.question-number,.question__count"));
   const counter = counterText.match(/(\d+)\s*(?:из|of|\/)\s*(\d+)/i) ||
     text(containerBox).match(/(?:вопрос|question|страница|page)\s*№?\s*(\d+)\s*(?:из|of|\/)\s*(\d+)/i);
@@ -171,7 +197,14 @@ export function scanPage(token) {
     if (rec.point && !stayed(focus,rec.point)) return {skipped:true};
     if (choice(type)) {
       if (typeof v !== "boolean" || (type === "radio" && !v)) return {skipped:true};
-      el.click();
+      if (dropdown(el)) {
+        if (focus === trigger(el)) {
+          focus.click();
+          return {opened:true};
+        }
+        if (focus.control !== el || !shown(focus)) return {skipped:true};
+        focus.click();
+      } else el.click();
     } else {
       if (type === "select") {
         if (!field.options.some(o => o.index === v)) return {skipped:true};
@@ -217,6 +250,7 @@ export function scanPage(token) {
     const controls = Array.from(scope.querySelectorAll('button,input[type=button],input[type=submit],[role=button],a[href]'));
     const choices = [];
     for (const el of controls) {
+      if (testPad && (el.id !== "btnNext" || !progress)) continue;
       if (!shown(el) || el.matches(':disabled,[aria-disabled=true],[download]') ||
           el.closest("nav,header,[role=navigation]") || el.target && el.target !== "_self" ||
           el.formTarget && el.formTarget !== "_self" || el.form?.target && el.form.target !== "_self") continue;
