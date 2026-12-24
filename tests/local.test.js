@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import path from "node:path";
+import {writeFileSync,readFileSync} from "node:fs";
 import {mockBuild,relay} from "./fixture.js";
 const {chromium} = createRequire(import.meta.url)("playwright");
 
@@ -13,14 +14,34 @@ test("Local Ollama in Chrome", {timeout:540000}, async t=>{
   });
   t.after(()=>ctx.close());
   const c=await ctx.browser().newBrowserCDPSession();
-  const {id}=await c.send("Extensions.loadUnpacked",{path:live ? path.resolve("extension") : mockBuild(t)});
+  const build=live ? path.resolve("extension") : mockBuild(t);
+  if (!live) {
+    // Simulate an offline first preload in the disposable build, then reuse the
+    // regular fake Ollama. A failed preload must never include quiz data.
+    const script=path.join(build,"model.js");
+    writeFileSync(script,readFileSync(script,"utf8")+ `
+      const request=self.fetch;
+      self.fetch=async (url,opts)=>{
+        const response=await request(url,opts);
+        if (response.status===599) throw new TypeError("offline");
+        return response;
+      };
+    `);
+    writeFileSync(path.join(build,"startup.js"),`
+      export async function startOllama(){
+        await chrome.storage.session.set({launched:true});
+        return ()=>chrome.storage.session.set({released:true});
+      }
+    `);
+  }
+  const {id}=await c.send("Extensions.loadUnpacked",{path:build});
   const quiz=ctx.pages()[0];
   await quiz.route("https://quiz.test/**",r=>r.fulfill({path:"demo.html"}));
   await quiz.goto("https://quiz.test/");
   const tab=(await c.send("Target.getTargets",{filter:[{type:"tab"}]})).targetInfos.find(t=>t.type==="tab");
   await c.send("Extensions.triggerAction",{id,targetId:tab.targetId});
   const panel=await ctx.newPage();
-  let cloud=0;
+  let cloud=0, loads=0, offline=true;
   await ctx.route("https://api.deepseek.com/**",r=>{cloud++;return r.abort()});
   if (!live) {
     await relay(panel);
@@ -29,6 +50,15 @@ test("Local Ollama in Chrome", {timeout:540000}, async t=>{
       assert.equal(await r.request().headerValue("authorization"),null);
       const {model,messages}=r.request().postDataJSON();
       assert.equal(model,"qwen3-vl:4b");
+      if (offline) {
+        assert.deepEqual(messages,[]);
+        offline=false;
+        return r.fulfill({status:599,body:"offline"});
+      }
+      if (!messages.length) {
+        loads++;
+        return r.fulfill({json:{done:true,done_reason:"load"}});
+      }
       const screen=messages[1].images;
       if (screen) assert.match(screen[0],/^\/9j/);
       const answers=screen ? [{id:"screen",answer:"42",choices:[]}] :
@@ -55,6 +85,10 @@ test("Local Ollama in Chrome", {timeout:540000}, async t=>{
     assert.equal(cloud,0);
   }
   await run();
+  if (!live) {
+    assert.deepEqual(await panel.evaluate(()=>chrome.storage.session.get(["launched","released"])),
+      {launched:true,released:true});
+  }
   await quiz.locator("button").click();
   const score=await quiz.locator("output").textContent();
   console.log(score);
@@ -63,5 +97,6 @@ test("Local Ollama in Chrome", {timeout:540000}, async t=>{
   await run();
   assert.equal(await panel.locator("#hint").first().textContent(),"42");
   assert.equal(score,"Верно 6 из 6");
+  if (!live) assert.equal(loads,2);
 });
 

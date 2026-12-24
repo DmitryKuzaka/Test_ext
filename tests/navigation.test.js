@@ -38,6 +38,9 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   await relay(panel);
   let calls=0;
   await ctx.route("http://127.0.0.1:11434/api/chat",async r=>{
+    if (!r.request().postDataJSON().messages.length) {
+      return r.fulfill({json:{done:true,done_reason:"load"}});
+    }
     ++calls;
     const groups=JSON.parse(r.request().postDataJSON().messages[1].content);
     console.log("Step",calls,groups.map(g=>g.type));

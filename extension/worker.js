@@ -1,5 +1,7 @@
 import {scanPage,useField,advanceQuiz} from "./page.js";
 import {moveSystemCursor,defaultSpeed} from "./cursor.js";
+import {onDevice} from "./ollama.js";
+import {startOllama} from "./startup.js";
 
 const store = chrome.storage.local;
 const access = "Нажмите значок Квиза на вкладке теста.";
@@ -119,10 +121,24 @@ async function ask(run) {
   const cancel = ()=>chrome.runtime.sendMessage({type:"cancel"}).catch(()=>{});
   signal.addEventListener("abort",cancel,{once:true});
   try {
-    const reply = await chrome.runtime.sendMessage({type:"ask",groups,image,key,local});
+    const prepare = local && onDevice && !run.prepared;
+    if (prepare) status("Готовлю ответы…");
+    const request = {type:"ask",groups,image,key,local,prepare};
+    let reply = await chrome.runtime.sendMessage(request);
     signal.throwIfAborted();
+    if (prepare && reply?.offline) {
+      status("Запускаю Ollama…");
+      run.closeOllama = await startOllama(signal);
+      await verify(run);
+      status("Готовлю ответы…");
+      reply = await chrome.runtime.sendMessage(request);
+    }
+    signal.throwIfAborted();
+    if (reply?.offline) throw Error("Нет связи с Ollama");
     if (reply?.error) throw Error(reply.error);
     if (!reply?.answers) throw Error("Нет ответа модели");
+    run.prepared = true;
+    status("Заполняю…");
     return reply.answers;
   } finally { signal.removeEventListener("abort",cancel); }
 }
@@ -224,6 +240,7 @@ async function start(commandId) {
       status(e instanceof TypeError ? (run.provider==="deepseek" ? "Нет связи с DeepSeek" : "Проверьте Ollama") : e.message,true);
     }
   } finally {
+    run.closeOllama?.();
     try { if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument(); } catch {}
     current = null;
     running(false);

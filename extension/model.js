@@ -1,5 +1,5 @@
 import {solve} from "./api.js";
-import {solveLocal} from "./ollama.js";
+import {solveLocal,preload,onDevice} from "./ollama.js";
 
 const controller = new AbortController();
 self.onmessage = async ({data})=>{
@@ -12,12 +12,20 @@ self.onmessage = async ({data})=>{
   }
   try {
     timeout();
+    if (local && onDevice && data.prepare) {
+      try { await preload(controller.signal); }
+      catch (e) {
+        if (!(e instanceof TypeError) || controller.signal.aborted) throw e;
+        // Only a failed connection before any quiz data was sent can start Ollama.
+        return self.postMessage({offline:true});
+      }
+    }
     const answers = local ? await solveLocal(groups,image,controller.signal,timeout) :
       await solve(groups,image,key,controller.signal);
     self.postMessage({answers});
   } catch (e) {
     const error = controller.signal.reason === "timeout" ? "Время ожидания истекло" :
-      e instanceof TypeError ? (local ? "Проверьте Ollama" : "Нет связи с DeepSeek") : e.message;
+      e instanceof TypeError ? (local ? (onDevice ? "Проверьте Ollama" : "Нет связи с сервером") : "Нет связи с DeepSeek") : e.message;
     self.postMessage({error});
   } finally { clearTimeout(timer); }
 };

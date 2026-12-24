@@ -1,4 +1,4 @@
-import {checkOllama} from "./ollama.js";
+import {checkOllama,onDevice,ollama} from "./ollama.js";
 import {durationFor,defaultSpeed} from "./cursor.js";
 const $ = id=>document.getElementById(id);
 const store = chrome.storage.local;
@@ -16,6 +16,7 @@ function providerUI() {
   $("status").textContent = $("key").value = "";
 }
 const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed});
+if (!onDevice) $("provider").options[0].textContent = "Сервер · " + new URL(ollama.endpoint).host;
 $("provider").value = prefs.provider;
 keyUI(!!(await store.get("key")).key);
 providerUI();
@@ -47,7 +48,8 @@ $("check").onclick = async () => {
     await checkOllama(AbortSignal.timeout(6000));
     $("connection").textContent = "Модель доступна";
   } catch (e) {
-    $("connection").textContent = e instanceof TypeError ? "Запустите Ollama" : e.message;
+    const unavailable = onDevice ? "Ollama выключена. Квиз попробует запустить её при решении." : "Нет связи с сервером";
+    $("connection").textContent = e instanceof TypeError ? unavailable : e.message;
   } finally { $("check").disabled = false; }
 };
 $("cloud").onsubmit = async event => {

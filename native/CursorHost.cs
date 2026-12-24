@@ -26,6 +26,7 @@ class CursorHost {
         uint size, IntPtr read, out uint available, IntPtr remaining);
 
     public class Request {
+        public bool startOllama {get;set;}
         public int[] target {get;set;}
         public int durationMs {get;set;}
         public bool ping {get;set;}
@@ -124,6 +125,53 @@ class CursorHost {
         }
     }
 
+    static void Reply(JavaScriptSerializer json, object message) {
+        var reply = Encoding.UTF8.GetBytes(json.Serialize(message));
+        using (var output = new BinaryWriter(Console.OpenStandardOutput(), Encoding.UTF8, true)) {
+            output.Write(reply.Length);
+            output.Write(reply);
+            output.Flush();
+        }
+    }
+
+    static int Serve(BinaryReader input, JavaScriptSerializer json) {
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs", "Ollama");
+        string exe = Path.Combine(folder, "ollama.exe");
+        if (!File.Exists(exe)) {
+            Reply(json, new {started=false, reason="missing"});
+            return 0;
+        }
+        var info = new ProcessStartInfo(exe, "serve") {
+            WorkingDirectory=folder, UseShellExecute=false, CreateNoWindow=true,
+            RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true
+        };
+        info.EnvironmentVariables["OLLAMA_HOST"] = "127.0.0.1:11434";
+        info.EnvironmentVariables["OLLAMA_ORIGINS"] = Origin.TrimEnd('/');
+        string models = Environment.GetEnvironmentVariable("OLLAMA_MODELS", EnvironmentVariableTarget.User);
+        // The desktop app can use a separate library without setting OLLAMA_MODELS.
+        string config = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models.txt");
+        if (File.Exists(config)) {
+            string path = File.ReadAllText(config).Trim();
+            if (path.Length > 3 && path[1] == ':' && path[2] == '\\' &&
+                Directory.Exists(Path.Combine(path, "manifests"))) models = path;
+        }
+        if (!String.IsNullOrEmpty(models)) info.EnvironmentVariables["OLLAMA_MODELS"] = models;
+        using (var server = Process.Start(info)) {
+            try {
+                server.StandardInput.Close();
+                server.BeginOutputReadLine();
+                server.BeginErrorReadLine();
+                Reply(json, new {started=true});
+                // EOF or an explicit disconnect ends only the process we started.
+                try { input.ReadByte(); } catch (EndOfStreamException) {}
+            } finally {
+                if (!server.HasExited) server.Kill();
+            }
+        }
+        return 0;
+    }
+
     static int Main(string[] args) {
         if (args.Length < 1 || args[0] != Origin) return 1;
         try {
@@ -134,6 +182,7 @@ class CursorHost {
             if (bytes.Length != size) return 2;
             var json = new JavaScriptSerializer();
             var msg = json.Deserialize<Request>(Encoding.UTF8.GetString(bytes));
+            if (msg.startOllama) return Serve(input, json);
             long handle = 0;
             foreach (string arg in args) {
                 if (arg.StartsWith("--parent-window=")) long.TryParse(arg.Substring(16), out handle);
@@ -141,11 +190,7 @@ class CursorHost {
             SetProcessDpiAwarenessContext(new IntPtr(-4));
             IntPtr parent = handle == 0 && msg.background ? ActiveChrome() : new IntPtr(handle);
             string reason = msg.ping ? null : Move(parent, msg.target, msg.durationMs);
-            var reply = Encoding.UTF8.GetBytes(json.Serialize(new {ok = reason == null, version = 2, reason = reason}));
-            using (var output = new BinaryWriter(Console.OpenStandardOutput())) {
-                output.Write(reply.Length);
-                output.Write(reply);
-            }
+            Reply(json, new {ok = reason == null, version = 2, reason = reason});
             return 0;
         } catch { return 3; }
     }

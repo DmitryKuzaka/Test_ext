@@ -1,3 +1,5 @@
+import {onDevice} from "./ollama.js";
+
 const $ = id=>document.getElementById(id);
 const button = $("solve");
 let windowId, model;
@@ -39,7 +41,8 @@ document.addEventListener("keydown",e=>{ if (e.key==="Escape" && running) button
 async function init() {
   windowId = (await chrome.windows.getCurrent()).id;
   const {provider,shot} = await chrome.storage.local.get({provider:"local",shot:false});
-  model = (provider === "deepseek" ? "DeepSeek · API" : "Qwen · локально") + (shot ? " + снимок" : "");
+  const qwen = onDevice ? "Qwen · локально" : "Qwen · сервер";
+  model = (provider === "deepseek" ? "DeepSeek · API" : qwen) + (shot ? " + снимок" : "");
   let updated = false;
   chrome.storage.onChanged.addListener((changes,area)=>{
     if (area!=="session" || !changes.view) return;

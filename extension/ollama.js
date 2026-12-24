@@ -1,17 +1,29 @@
 import {validate} from "./api.js";
 
-const endpoint = "http://127.0.0.1:11434/api/";
-const model = "qwen3-vl:4b";
+// Build-time configuration only. Page content cannot choose where data goes.
+export const ollama = Object.freeze({
+  endpoint:"http://127.0.0.1:11434/api/",
+  model:"qwen3-vl:4b"
+});
+const {endpoint,model} = ollama;
+export const onDevice = new URL(endpoint).hostname === "127.0.0.1";
 
 async function post(path, body, signal) {
   const res = await fetch(endpoint + path, {
     method: "POST", credentials: "omit", redirect: "error", signal,
     headers: {"Content-Type":"application/json"}, body: JSON.stringify({model, ...body})
   });
-  if (res.status === 403) throw Error("Ollama запретила доступ. Запустите Allow-Quiz.cmd из папки проекта и перезапустите Ollama.");
-  if (res.status === 404) throw Error("Модель не найдена. Выполните в PowerShell команду ollama pull " + model);
+  if (onDevice && res.status === 403) throw Error("Ollama запретила доступ. Запустите Allow-Quiz.cmd из папки проекта и перезапустите Ollama.");
+  if (onDevice && res.status === 404) throw Error("Модель не найдена. Выполните в PowerShell команду ollama pull " + model);
+  if (!onDevice && !res.ok) throw Error("Ошибка сервера модели (HTTP " + res.status + ")");
   if (!res.ok) throw Error("Ошибка Ollama (HTTP " + res.status + "). Проверьте, хватает ли памяти.");
   return res.json();
+}
+
+// Empty chat loads the same context as the first question, without sending quiz data.
+const context = {num_ctx:8192};
+export async function preload(signal) {
+  await post("chat",{messages:[],stream:false,options:context},signal);
 }
 
 export async function checkOllama(signal) {
@@ -87,7 +99,7 @@ export async function solveLocal(groups, image, signal, progress) {
     const task = batch.length ? prompt : `Реши все видимые на снимке вопросы теста. Верни JSON с массивом answers.
 Для каждого вопроса задай id "screen", question с текстом вопроса, answer с ответом, choices [] и why с кратким объяснением по-русски.`;
     const data = await post("chat", {
-      stream:false, format:schema, options:{temperature:0,num_ctx:8192,num_predict:2500},
+      stream:false, format:schema, options:{...context,temperature:0,num_predict:2500},
       messages:[{role:"system",content:task},user]
     },signal);
     let answers;
