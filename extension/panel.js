@@ -8,7 +8,7 @@ function render(state={}) {
   running = !!state.running;
   button.textContent = running ? "Остановить" : "Запустить";
   button.setAttribute("aria-pressed",String(running));
-  $("engine").textContent = state.fallback ? "Экранный курсор" : model;
+  $("engine").textContent = model;
   $("progress").hidden = !state.progress;
   if (state.progress) {
     $("progress").max = state.progress[1];

@@ -34,6 +34,11 @@ p.error {color:#89371c}
 #key,#provider {display:block;width:100%;margin:6px 0 12px;padding:10px;border:1px solid #b9ccc6;border-radius:9px;background:white;color:inherit}
 .mode {padding:13px 0;cursor:pointer;font-weight:600;justify-content:space-between;border-top:1px solid #e8efec}
 input[type=checkbox] {width:18px;height:18px;accent-color:#006f5e;cursor:pointer}
+#motion {padding:0 0 12px}
+#motion label,.ends {display:flex;justify-content:space-between;align-items:center}
+#duration {font-variant-numeric:tabular-nums;color:#006f5e;font-weight:600}
+#speed {display:block;width:100%;margin:12px 0 4px;accent-color:#006f5e;cursor:pointer}
+.ends {font-size:12px;color:#516865}
 .secondary {background:#e8efec;color:#294a44}
 .secondary:hover {background:#d6e8e2}
 a {color:#006f5e}

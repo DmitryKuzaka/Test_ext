@@ -1,4 +1,5 @@
-import {scanPage,useField,advanceQuiz,showPointer} from "./page.js";
+import {scanPage,useField,advanceQuiz} from "./page.js";
+import {moveSystemCursor,defaultSpeed} from "./cursor.js";
 
 const store = chrome.storage.local;
 const access = "Нажмите значок Квиза на вкладке теста.";
@@ -20,7 +21,7 @@ function running(on) {
 }
 async function preferences() {
   await trusted;
-  return store.get({provider:"local",mouse:true,shot:false});
+  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed});
 }
 async function active() {
   const [tab] = await chrome.tabs.query({active:true,windowId});
@@ -74,17 +75,10 @@ async function remember(run,answers,completed) {
 }
 
 async function move(run,point) {
+  if (!run.mouse) return;
   await verify(run);
-  if (run.mouse && (await chrome.windows.get(windowId)).focused) {
-    try {
-      const result = await chrome.runtime.sendNativeMessage("com.quiz.cursor",{point,background:true});
-      if (result.ok) return;
-    } catch {}
-    run.mouse = false;
-    update({fallback:true});
-  }
-  await verify(run);
-  await inject(run.page.target,showPointer,point);
+  if (!(await chrome.windows.get(windowId)).focused) throw Error("Верните окно Chrome на передний план");
+  await moveSystemCursor(point,run.speed,run.signal);
 }
 async function fill(run,answers,completed) {
   const {token,target} = run.page;
@@ -240,6 +234,10 @@ const stop = ()=>current?.controller.abort();
 // The session store is private to extension contexts. Its change event wakes
 // a suspended worker even if the popup is already closed.
 chrome.storage.onChanged.addListener((changes,area)=>{
+  if (current && area==="local") {
+    if (changes.speed) current.speed = changes.speed.newValue;
+    if (changes.mouse) stop();
+  }
   if (area!=="session") return;
   const command = changes.command?.newValue;
   if (!command || !Number.isInteger(command.windowId) || Date.now()-command.at>5000) return;
@@ -262,7 +260,7 @@ chrome.storage.session.get("view").then(({view:previous})=>{
 chrome.tabs.onActivated.addListener(info=>{
   if (info.windowId !== windowId) return;
   if (current) stop();
-  else update({text:"",hint:"",fallback:false});
+  else update({text:"",hint:""});
 });
 chrome.tabs.onUpdated.addListener((id,change)=>{
   if (current?.id===id && !current.advancing && (change.status==="loading" || change.url)) stop();

@@ -1,4 +1,5 @@
 import {checkOllama} from "./ollama.js";
+import {durationFor,defaultSpeed} from "./cursor.js";
 const $ = id=>document.getElementById(id);
 const store = chrome.storage.local;
 await store.setAccessLevel({accessLevel:"TRUSTED_CONTEXTS"});
@@ -14,7 +15,7 @@ function providerUI() {
   $("cloud").hidden = local;
   $("status").textContent = $("key").value = "";
 }
-const prefs = await store.get({provider:"local",mouse:true,shot:false});
+const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed});
 $("provider").value = prefs.provider;
 keyUI(!!(await store.get("key")).key);
 providerUI();
@@ -24,8 +25,21 @@ $("provider").onchange = async () => {
 };
 for (const id of ["mouse","shot"]) {
   $(id).checked = prefs[id];
-  $(id).onchange = ()=>store.set({[id]:$(id).checked});
+  $(id).onchange = ()=>{
+    $("motion").hidden = !$("mouse").checked;
+    return store.set({[id]:$(id).checked});
+  };
 }
+$("motion").hidden = !prefs.mouse;
+$("speed").value = prefs.speed;
+function updateSpeed() {
+  const seconds = (durationFor($("speed").valueAsNumber)/1000).toFixed(1).replace(".",",");
+  $("duration").value = seconds + " с на переход";
+  $("speed").setAttribute("aria-valuetext",$("duration").value);
+}
+updateSpeed();
+$("speed").oninput = updateSpeed;
+$("speed").onchange = ()=>store.set({speed:$("speed").valueAsNumber});
 $("check").onclick = async () => {
   $("check").disabled = true;
   $("connection").textContent = "Проверяю…";

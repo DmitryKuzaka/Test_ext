@@ -26,6 +26,11 @@
     </form>
     <label class="mode">Снимок вкладки<input id="shot" type="checkbox"></label>
     <label class="mode">Курсор Windows<input id="mouse" type="checkbox"></label>
+    <div id="motion">
+      <label for="speed">Скорость курсора <output id="duration" for="speed"></output></label>
+      <input id="speed" type="range" min="0" max="36" step="1" value="20">
+      <div class="ends"><span>Медленно</span><span>Быстро</span></div>
+    </div>
     <button id="reset" class="secondary">Очистить прогресс</button>
     <p id="status" role="status"></p>
   </main>

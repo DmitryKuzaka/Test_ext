@@ -35,6 +35,13 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   const setup=ctx.pages()[0];
   await setup.goto("chrome-extension://"+extension.id+"/options.html");
 
+  assert.equal(await setup.locator("#duration").textContent(),"2,0 с на переход");
+  await setup.locator("#speed").press("Home");
+  assert.equal(await setup.locator("#duration").textContent(),"4,0 с на переход");
+  await setup.locator("#speed").press("End");
+  assert.equal(await setup.locator("#duration").textContent(),"0,4 с на переход");
+  await setup.locator("#speed").press("Home");
+  if (process.env.PREVIEW) await setup.locator("main").screenshot({path:"tests/settings.png"});
   assert.equal(await setup.locator("#provider").inputValue(),"local");
   await setup.locator("#provider").selectOption("deepseek");
   await setup.locator("#key").fill("sk-fake-key-for-local-test");
@@ -122,6 +129,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
 
   assert.equal(calls,4);
   await panel.goto("chrome-extension://"+id+"/options.html");
+  assert.equal(await panel.locator("#duration").textContent(),"4,0 с на переход");
   await click("#forget");
   await panel.locator("#forget").waitFor({state:"hidden"});
   assert.deepEqual(await panel.evaluate(()=>chrome.storage.local.get("key")),{});

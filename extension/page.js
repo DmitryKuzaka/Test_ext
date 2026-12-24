@@ -139,11 +139,20 @@ export function scanPage(token) {
   const counter = counterText.match(/(\d+)\s*(?:из|of|\/)\s*(\d+)/i) ||
     text(containerBox).match(/(?:вопрос|question|страница|page)\s*№?\s*(\d+)\s*(?:из|of|\/)\s*(\d+)/i);
   const progress = counter ? [Number(counter[1]), Number(counter[2])] : null;
-  function pointAt(el) {
-    el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+  function center(el) {
     const r = el.getBoundingClientRect();
     const x = r.left+r.width/2, y = r.top+r.height/2;
     return [x,y,innerWidth,innerHeight].map(v=>Math.round(v*devicePixelRatio));
+  }
+  function pointAt(el) {
+    const r = el.getBoundingClientRect();
+    if (r.top<75 || r.bottom>innerHeight-45 || r.left<0 || r.right>innerWidth) {
+      el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+    }
+    return center(el);
+  }
+  function stayed(el,point) {
+    return center(el).every((v,i)=>Math.abs(v-point[i])<=3);
   }
   function use(action, prepare, replay) {
     const rec = records.get(action.field);
@@ -155,7 +164,11 @@ export function scanPage(token) {
     if (replay && (type === "radio" ? group.fields.some(f=>value(records.get(f.id).el,type)) :
         type === "checkbox" ? value(el,type) : type === "select" ? el.selectedIndex > 0 : !!value(el,type))) return {skipped:true};
     const focus = target(el);
-    if (prepare) return {point:pointAt(focus)};
+    if (prepare) {
+      rec.point = pointAt(focus);
+      return {point:rec.point};
+    }
+    if (rec.point && !stayed(focus,rec.point)) return {skipped:true};
     if (choice(type)) {
       if (typeof v !== "boolean" || (type === "radio" && !v)) return {skipped:true};
       el.click();
@@ -225,10 +238,10 @@ export function scanPage(token) {
     if (choices.length !== 1) return {};
     const {el,kind} = choices[0];
     if (!click) {
-      pending = {el,kind};
-      return {point:pointAt(el),kind};
+      pending = {el,kind,point:pointAt(el)};
+      return {point:pending.point,kind};
     }
-    if (el !== pending?.el || kind !== pending.kind) return {changed:true};
+    if (el !== pending?.el || kind !== pending.kind || !stayed(el,pending.point)) return {changed:true};
     const r = el.getBoundingClientRect();
     const top = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     if (!top || !el.contains(top)) return {changed:true};
@@ -252,16 +265,3 @@ export function advanceQuiz(token,actions,click) {
   return state?.token === token ? state.advance(actions,click) : {changed:true};
 }
 
-export async function showPointer(point) {
-  const [x,y] = point.map(v=>v/devicePixelRatio);
-  const marker = document.createElement("div");
-  marker.style.cssText = "position:fixed;inset:0 auto auto 0;width:17px;height:23px;background:#007760;clip-path:polygon(0 0,100% 65%,56% 66%,79% 94%,59% 100%,36% 72%,0 96%);pointer-events:none;z-index:2147483647";
-  document.documentElement.append(marker);
-  const start = globalThis.__quizPointer || [innerWidth*0.7,innerHeight*0.65];
-  globalThis.__quizPointer = [x,y];
-  try {
-    await marker.animate([start,[x,y],[x,y]].map(([a,b])=>({transform:"translate("+a+"px,"+b+"px)"})),
-      {duration:420,easing:"ease-out"}).finished;
-  } finally { marker.remove(); }
-  return {ok:true};
-}
