@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
-import path from "node:path";
+import {mockBuild,relay} from "./fixture.js";
 const {chromium} = createRequire(import.meta.url)("playwright");
 
 const publicDemo = process.env.QUIZ_NAV_DEMO === "1";
@@ -19,7 +19,7 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   });
   t.after(()=>ctx.close());
   const c=await ctx.browser().newBrowserCDPSession();
-  const {id}=await c.send("Extensions.loadUnpacked",{path:path.resolve("extension")});
+  const {id}=await c.send("Extensions.loadUnpacked",{path:mockBuild(t)});
   const quiz=ctx.pages()[0];
   if (publicDemo) {
     await quiz.goto("https://obrazovaka.ru/test/po-geografii-5-klass-solnechnaya-sistema.html",{waitUntil:"domcontentloaded"});
@@ -33,15 +33,16 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   const tab=(await c.send("Target.getTargets",{filter:[{type:"tab"}]})).targetInfos.find(t=>t.type==="tab" && t.url===quiz.url());
   await c.send("Extensions.triggerAction",{id,targetId:tab.targetId});
   const panel=await ctx.newPage();
+  await relay(panel);
   let calls=0;
-  await panel.route("http://127.0.0.1:11434/api/chat",async r=>{
+  await ctx.route("http://127.0.0.1:11434/api/chat",async r=>{
     ++calls;
     const groups=JSON.parse(r.request().postDataJSON().messages[1].content);
     console.log("Step",calls,groups.map(g=>g.type));
     const answers=groups.map(g=>({id:g.id,answer:"1",choices:Object.keys(g.options||{}).slice(0,1)}));
     await r.fulfill({json:{message:{content:JSON.stringify({answers})}}});
   });
-  await panel.goto("chrome-extension://"+id+"/panel.html");
+  await panel.goto("chrome-extension://"+id+"/panel.html"); await panel.waitForSelector("#solve:enabled",{timeout:5000});
   if (process.env.QUIZ_HOST_PING === "1") {
     const pong=await panel.evaluate(()=>chrome.runtime.sendNativeMessage("com.quiz.cursor",{ping:true}));
     assert.equal(pong.ok,true);
@@ -52,8 +53,16 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
   await quiz.bringToFront();
   const click=selector=>panel.locator(selector).evaluate(el=>el.click());
   assert.equal(await panel.locator("button").count(),1);
-  if (process.env.PREVIEW) await panel.screenshot({path:"tests/nav.png"});
+  const box=await panel.locator("body").boundingBox();
+  assert.ok(box.width<=240 && box.height<110);
+  if (process.env.PREVIEW) await panel.locator("body").screenshot({path:"tests/nav.png"});
   await click("#solve");
+  if (!publicDemo) {
+    await quiz.locator("input[name=a]:checked").waitFor({timeout:8000});
+    await panel.reload();
+    await panel.waitForSelector("#solve:enabled");
+    assert.equal(await panel.locator("#solve").textContent(),"Остановить");
+  }
   if (publicDemo) {
     await quiz.locator(".question.complete .nextQuestion").first().waitFor({state:"visible",timeout:10000});
     await click("#solve");
@@ -97,3 +106,4 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
     assert.equal(calls,3);
   }
 });
+

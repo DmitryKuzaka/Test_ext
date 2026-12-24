@@ -5,6 +5,7 @@ import path from "node:path";
 import {mkdtempDisposableSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {scanPage,useField} from "../extension/page.js";
+import {mockBuild,relay} from "./fixture.js";
 const {chromium} = createRequire(import.meta.url)("playwright");
 
 const answers = [
@@ -21,6 +22,7 @@ const answers = [
 
 test("Chrome extension against a local quiz and mocked API", {timeout:45000}, async t=>{
   const profile=mkdtempDisposableSync(path.join(tmpdir(),"quiz-browser-"));
+  const build=mockBuild(t);
   const launch=()=>chromium.launchPersistentContext(profile.path,{
     channel:"chrome", headless:true, ignoreDefaultArgs:["--disable-extensions"],
     args:["--enable-unsafe-extension-debugging"]
@@ -29,7 +31,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   t.after(async()=>{ await ctx?.close(); profile.remove(); });
   ctx=await launch();
   const first=await ctx.browser().newBrowserCDPSession();
-  const extension=await first.send("Extensions.loadUnpacked",{path:path.resolve("extension")});
+  const extension=await first.send("Extensions.loadUnpacked",{path:build});
   const setup=ctx.pages()[0];
   await setup.goto("chrome-extension://"+extension.id+"/options.html");
 
@@ -43,7 +45,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   await ctx.close();
   ctx=await launch();
   const c=await ctx.browser().newBrowserCDPSession();
-  const {id}=await c.send("Extensions.loadUnpacked",{path:path.resolve("extension")});
+  const {id}=await c.send("Extensions.loadUnpacked",{path:build});
   assert.equal(id,"bhhlhoabkoepfkfjkmnnmfdbjpeombkk");
   const quiz=ctx.pages()[0];
   await quiz.route("https://quiz.test/**",r=>r.fulfill({path:"demo.html"}));
@@ -52,10 +54,11 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   await c.send("Extensions.triggerAction",{id,targetId:tab.targetId});
   // Headless Chrome has no visible side bar. Open its extension document in a background tab.
   const panel=await ctx.newPage();
+  await relay(panel);
   const errors=[];
   panel.on("pageerror",err=>errors.push(err.message));
   let calls=0, parts, authorization, mode="normal";
-  await panel.route("https://api.deepseek.com/**", async route=>{
+  await ctx.route("https://api.deepseek.com/**", async route=>{
     calls++;
     const req=route.request();
     authorization=await req.headerValue("authorization");
@@ -64,7 +67,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
     const output=mode==="screen" ? [{id:"screen",question:"2+2",answer:"4",actions:[]}] : answers;
     await route.fulfill({json:{choices:[{message:{content:JSON.stringify({answers:output})}}]}});
   });
-  await panel.goto("chrome-extension://"+id+"/panel.html");
+  await panel.goto("chrome-extension://"+id+"/panel.html"); await panel.waitForSelector("#solve:enabled",{timeout:5000});
   await panel.setViewportSize({width:365,height:810});
   await panel.evaluate(()=>chrome.storage.local.set({mouse:false}));
   await quiz.bringToFront();
@@ -122,7 +125,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   await click("#forget");
   await panel.locator("#forget").waitFor({state:"hidden"});
   assert.deepEqual(await panel.evaluate(()=>chrome.storage.local.get("key")),{});
-  await panel.goto("chrome-extension://"+id+"/panel.html");
+  await panel.goto("chrome-extension://"+id+"/panel.html"); await panel.waitForSelector("#solve:enabled",{timeout:5000});
   await click("#solve");
   await panel.waitForFunction(()=>document.querySelector("#status").textContent.includes("Сохраните ключ"));
   assert.equal(calls,4);
@@ -158,4 +161,5 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   assert.equal((await use("f1")).skipped,true);
   assert.deepEqual(errors,[]);
 });
+
 

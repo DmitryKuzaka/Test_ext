@@ -2,6 +2,15 @@
 [hidden],p:empty {display:none!important}
 :root {font:14px/1.45 "Segoe UI",sans-serif;color:#142c2b;background:#f6f8f7}
 body {font:inherit;margin:0}
+.popup {width:232px}
+.popup main {padding:12px}
+.popup header {gap:7px;margin:0 0 10px}
+.popup h1 {font-size:17px}
+.popup header span {font-size:11px}
+.popup #solve {font-size:14px;border-radius:9px;padding:9px}
+.popup p {font-size:12px;margin:8px 0 0}
+.popup progress {margin-top:10px;height:5px}
+.popup #hint {max-height:150px;overflow:auto}
 main {max-width:440px;margin:auto;padding:16px}
 header,.mode,button {display:flex;align-items:center}
 header {gap:10px;margin:2px 0 18px}

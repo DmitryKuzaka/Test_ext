@@ -10,6 +10,7 @@ class CursorHost {
     [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
     delegate bool Callback(IntPtr window, IntPtr param);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flag);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Callback cb, IntPtr param);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -20,7 +21,17 @@ class CursorHost {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 
-    public class Request { public int[] point {get;set;} public bool ping {get;set;} }
+    public class Request { public int[] point {get;set;} public bool ping {get;set;} public bool background {get;set;} }
+
+    // Chrome passes --parent-window=0 when invoked from its service worker.
+    static IntPtr ActiveChrome() {
+        IntPtr h = GetForegroundWindow();
+        uint pid;
+        if (h == IntPtr.Zero || GetWindowThreadProcessId(h, out pid) == 0) return IntPtr.Zero;
+        using (var app = System.Diagnostics.Process.GetProcessById((int)pid)) {
+            return app.ProcessName.Equals("chrome",StringComparison.OrdinalIgnoreCase) ? h : IntPtr.Zero;
+        }
+    }
 
     // Only move the pointer within the unique matching renderer of the calling Chrome window.
     static bool Move(IntPtr parent, int[] p) {
@@ -76,7 +87,8 @@ class CursorHost {
                 if (arg.StartsWith("--parent-window=")) long.TryParse(arg.Substring(16), out handle);
             }
             SetProcessDpiAwarenessContext(new IntPtr(-4));
-            bool ok = msg.ping || Move(new IntPtr(handle), msg.point);
+            IntPtr parent = handle == 0 && msg.background ? ActiveChrome() : new IntPtr(handle);
+            bool ok = msg.ping || Move(parent, msg.point);
             var reply = Encoding.UTF8.GetBytes(json.Serialize(new {ok = ok}));
             using (var output = new BinaryWriter(Console.OpenStandardOutput())) {
                 output.Write(reply.Length);

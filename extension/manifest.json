@@ -2,16 +2,15 @@
   "manifest_version": 3,
   "name": "Квиз · Ollama и DeepSeek",
   "description": "Решает вопросы на текущей странице и заполняет выбранные ответы. Поддерживает текст и снимок вкладки.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzhHusDx/T2t/cW7qKhyZI41cRi3Auj5Q+jZ/qKOYT5S/yK67+lNx6IGXsQ27JI1ExacOA8iixVCvo09g6iLW0xcH2pwVCAloro1Z9S+AJtPXfzw2o/1G3sqmPE9vZrNJAvXw+qMq0VllCHCDRfFdbKvshKjUM8ejgUnaE28qt+yhp9JbjUyRruGH3KEzPQFhwa1Iv8i7aucdR7lPKqMdBOQu5IlfWgsB3ZFkCbWk95U7c9Qs3x+A7BiX71wd8ax7E+ZDpbHBQU4VoLKqilnJY+svR1Lnx90qzEo9alzB14VnCidCnGIuvy55oBRiDhgEjumUZmEaOHyVB3X8kBoVbwIDAQAB",
-  "permissions": ["activeTab", "scripting", "storage", "sidePanel", "nativeMessaging"],
+  "permissions": ["activeTab", "scripting", "storage", "offscreen", "nativeMessaging"],
   "options_ui": {"page":"options.html","open_in_tab":true},
   "host_permissions": ["http://127.0.0.1/*", "https://api.deepseek.com/*"],
   "icons": {"16":"icon16.png", "32":"icon32.png", "48":"icon48.png", "128":"icon128.png"},
-  "action": {"default_title":"Открыть Квиз на этой вкладке"},
-  "background": {"service_worker":"worker.js"},
-  "side_panel": {"default_path":"panel.html"},
+  "action": {"default_title":"Квиз","default_popup":"panel.html"},
+  "background": {"service_worker":"worker.js","type":"module"},
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:11434 https://api.deepseek.com"
   }
