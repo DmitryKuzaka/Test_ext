@@ -1,0 +1,7 @@
+{
+  "name": "com.quiz.cursor",
+  "description": "Quiz pointer for Chrome on Windows",
+  "path": "QuizCursor.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://bhhlhoabkoepfkfjkmnnmfdbjpeombkk/"]
+}

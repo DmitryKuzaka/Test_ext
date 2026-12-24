@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="UTF-8">
+<title>Квиз · Пробный тест</title>
+<style>
+  body{max-width:680px;margin:40px auto;padding:0 20px;font:16px/1.5 "Segoe UI",sans-serif;background:#f6f8f7;color:#142c2b}
+  h1{letter-spacing:-1px;margin:0} p{margin:4px 0 24px;color:#526967}
+  fieldset{margin:18px 0;background:white;border:1px solid #dce5e2;border-radius:16px;padding:14px 20px}
+  legend{font-weight:600} label{display:block;cursor:pointer;margin:4px 0} input{accent-color:#006f5e}
+  button,input[type=text],input[type=number],select,textarea{box-sizing:border-box;font:inherit;border:1px solid #b9ccc6;border-radius:9px;padding:8px 12px}
+  input[type=text],input[type=number],select,textarea{width:100%}button{color:white;background:#006f5e;cursor:pointer}
+  output{font-weight:600;margin-left:12px}
+</style>
+<h1>Пробный тест</h1>
+<p>Откройте Квиз и нажмите «Запустить». Затем проверьте ответы здесь.</p>
+<form>
+  <fieldset>
+    <legend>1. Какая планета ближе всего к Солнцу?</legend>
+    <label><input type="radio" name="planet"> Венера</label>
+    <label><input type="radio" name="planet"> Меркурий</label>
+    <label><input type="radio" name="planet"> Марс</label>
+  </fieldset>
+  <fieldset>
+    <legend>2. Выберите все простые числа.</legend>
+    <label><input type="checkbox"> 2</label>
+    <label><input type="checkbox"> 9</label>
+    <label><input type="checkbox"> 17</label>
+  </fieldset>
+  <fieldset><legend>3. Напишите столицу Италии по-русски.</legend><input type="text"></fieldset>
+  <fieldset><legend>4. Чему равно 12 × 8?</legend><input type="number"></fieldset>
+  <fieldset><legend>5. Какой газ преобладает в атмосфере Земли?</legend>
+    <select><option disabled selected>Выберите газ</option><option>Кислород</option><option>Азот</option></select>
+  </fieldset>
+  <fieldset><legend>6. Напишите по-английски слово «яблоко».</legend><textarea rows="2"></textarea></fieldset>
+  <button type="submit">Проверить ответы</button> <output></output>
+</form>
+<script>
+document.querySelector("form").onsubmit = event => {
+  event.preventDefault();
+  const inputs = document.querySelectorAll("input");
+  const results = [
+    inputs[1].checked, inputs[3].checked && !inputs[4].checked && inputs[5].checked,
+    inputs[6].value.trim().toLowerCase() === "рим", inputs[7].value === "96",
+    document.querySelector("select").selectedIndex === 2,
+    document.querySelector("textarea").value.trim().toLowerCase() === "apple"
+  ];
+  document.querySelector("output").textContent = "Верно " + results.filter(Boolean).length + " из 6";
+};
+</script>
+</html>

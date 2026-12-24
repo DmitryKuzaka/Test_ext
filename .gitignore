@@ -1,0 +1,10 @@
+node_modules/
+native/QuizCursor.exe
+native/models.txt
+tests/*.png
+tests/*.exe
+Quiz-Chrome*.zip
+popup-preview.png
+.env
+.env.*
+*.log

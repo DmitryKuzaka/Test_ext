@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Настройки Квиза</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <main class="options">
+    <header><img src="icon48.png" width="32" height="32" alt=""><h1>Настройки Квиза</h1></header>
+    <select id="provider" aria-label="Модель">
+      <option value="local">Ollama · Qwen3 VL 4B</option>
+      <option value="deepseek">DeepSeek · платный API</option>
+    </select>
+    <div id="local">
+      <button id="check">Проверить подключение</button>
+      <p id="connection" role="status"></p>
+    </div>
+    <form id="cloud" hidden>
+      <label for="key">API-ключ DeepSeek</label>
+      <input id="key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" required>
+      <button id="save">Сохранить</button>
+      <button type="button" class="secondary" id="forget">Удалить ключ</button>
+      <p>Ключ хранится в Chrome. <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">Получить ключ ↗</a></p>
+    </form>
+    <label class="mode">Снимок вкладки<input id="shot" type="checkbox"></label>
+    <label class="mode">Курсор Windows<input id="mouse" type="checkbox"></label>
+    <button id="reset" class="secondary">Очистить прогресс</button>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>
