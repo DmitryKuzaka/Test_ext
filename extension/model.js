@@ -20,7 +20,11 @@ self.onmessage = async ({data})=>{
         return self.postMessage({offline:true});
       }
     }
-    const answers = local ? await solveLocal(groups,image,controller.signal,timeout) :
+    function progress(batch,total,retry) {
+      timeout();
+      self.postMessage({stage:retry ? "retry" : "solve",batch,total});
+    }
+    const answers = local ? await solveLocal(groups,image,controller.signal,progress) :
       await solve(groups,image,key,controller.signal);
     self.postMessage({answers});
   } catch (e) {

@@ -15,7 +15,13 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     worker = null;
     reply(data);
   }
-  worker.onmessage = event=>finish(event.data);
+  worker.onmessage = ({data})=>{
+    if (data.stage) {
+      chrome.runtime.sendMessage({type:"working",...data}).catch(()=>{});
+      return;
+    }
+    finish(data);
+  };
   worker.onerror = ()=>finish({error:"Ошибка запуска модели"});
   worker.postMessage(message);
   return true;

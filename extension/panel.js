@@ -2,7 +2,7 @@ import {onDevice} from "./ollama.js";
 
 const $ = id=>document.getElementById(id);
 const button = $("solve");
-let windowId, model;
+let windowId, model, popup;
 let running = false;
 let pending, watchdog;
 function render(state={}) {
@@ -35,11 +35,13 @@ button.onclick = async ()=>{
   watchdog = setTimeout(unavailable,5000);
   try {
     const [tab] = await chrome.tabs.query({active:true,windowId});
-    await chrome.storage.session.set({command:{type,windowId,tabId:tab?.id,id:pending,at:Date.now()}});
+    await chrome.storage.session.set({command:{type,windowId,tabId:tab?.id,id:pending,at:Date.now(),popup}});
+    if (popup && type==="start") window.close();
   } catch { unavailable(); }
 };
 document.addEventListener("keydown",e=>{ if (e.key==="Escape" && running) button.click(); });
 async function init() {
+  popup = !await chrome.tabs.getCurrent();
   windowId = (await chrome.windows.getCurrent()).id;
   const {provider,shot} = await chrome.storage.local.get({provider:"local",shot:false});
   const qwen = onDevice ? "Qwen · локально" : "Qwen · сервер";

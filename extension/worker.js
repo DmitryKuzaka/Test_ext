@@ -19,7 +19,7 @@ function status(text="",error=false) {
 }
 function running(on) {
   update({running:on,progress:null});
-  chrome.action.setBadgeText({text:on ? "▶" : ""});
+  chrome.action.setBadgeText({text:on ? "▶" : view.error ? "!" : view.hint ? "?" : ""});
 }
 async function preferences() {
   await trusted;
@@ -194,7 +194,7 @@ async function ask(run) {
   signal.addEventListener("abort",cancel,{once:true});
   try {
     const prepare = local && onDevice && !run.prepared;
-    if (prepare) status("Готовлю ответы…");
+    if (prepare) status("Загружаю Qwen…");
     const request = {type:"ask",groups,image,key,local,prepare};
     let reply = await chrome.runtime.sendMessage(request);
     signal.throwIfAborted();
@@ -202,7 +202,7 @@ async function ask(run) {
       status("Запускаю Ollama…");
       run.closeOllama = await startOllama(signal);
       await verify(run);
-      status("Готовлю ответы…");
+      status("Загружаю Qwen…");
       reply = await chrome.runtime.sendMessage(request);
     }
     signal.throwIfAborted();
@@ -298,7 +298,7 @@ async function advance(run,actions) {
     }
   }
 }
-async function start(commandId,tabId) {
+async function start(commandId,tabId,popup) {
   const controller = new AbortController();
   const run = {id:tabId,controller,signal:controller.signal,seen:new Set(),epoch:0,resumeAt:0,waiting:true};
   current = run;
@@ -307,6 +307,8 @@ async function start(commandId,tabId) {
   status("Ищу вопросы…");
   try {
     Object.assign(run,await preferences());
+    // Let Chrome return focus from the toolbar popup before checking the tab.
+    if (popup) await delay(250);
     const tab = await sourceTab(run);
     await focused(run);
     run.page = await waitForPage(run,tab);
@@ -354,14 +356,19 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   if (command.type==="start" && !current) {
     windowId = command.windowId;
     if (!Number.isInteger(command.tabId)) return update({windowId,commandId:command.id,running:false,error:true,text:access});
-    start(command.id,command.tabId);
+    start(command.id,command.tabId,command.popup);
     return;
   }
   if (command.type==="stop") stop();
   update({commandId:command.id,running:!!current});
 });
 chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
-  if (sender.url === chrome.runtime.getURL("inference.html") && msg.type==="working") respond(true);
+  if (sender.url !== chrome.runtime.getURL("inference.html") || msg.type!=="working") return;
+  if (current && !current.signal.aborted) {
+    if (msg.stage==="retry") status("Повторяю запрос…");
+    if (msg.stage==="solve") status(msg.total>1 ? "Решаю "+msg.batch+" из "+msg.total : "Готовлю ответы…");
+  }
+  respond(true);
 });
 chrome.storage.session.get("view").then(({view:previous})=>{
   if (!previous?.running || current || view.commandId) return;
@@ -380,7 +387,10 @@ chrome.tabs.onActivated.addListener(info=>{
   if (info.windowId !== windowId) return;
   if (current && current.id!==info.tabId) away(current);
   else if (current) refreshFocus(current);
-  else update({text:"",hint:""});
+  else {
+    update({text:"",hint:"",error:false});
+    chrome.action.setBadgeText({text:""});
+  }
 });
 chrome.tabs.onUpdated.addListener((id,change)=>{
   if (current?.id===id && !current.waiting && !current.advancing && (change.status==="loading" || change.url)) stop();

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Квиз · Ollama и DeepSeek",
   "description": "Решает вопросы на текущей странице и заполняет выбранные ответы. Поддерживает текст и снимок вкладки.",
-  "version": "1.6.0",
+  "version": "1.6.2",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzhHusDx/T2t/cW7qKhyZI41cRi3Auj5Q+jZ/qKOYT5S/yK67+lNx6IGXsQ27JI1ExacOA8iixVCvo09g6iLW0xcH2pwVCAloro1Z9S+AJtPXfzw2o/1G3sqmPE9vZrNJAvXw+qMq0VllCHCDRfFdbKvshKjUM8ejgUnaE28qt+yhp9JbjUyRruGH3KEzPQFhwa1Iv8i7aucdR7lPKqMdBOQu5IlfWgsB3ZFkCbWk95U7c9Qs3x+A7BiX71wd8ax7E+ZDpbHBQU4VoLKqilnJY+svR1Lnx90qzEo9alzB14VnCidCnGIuvy55oBRiDhgEjumUZmEaOHyVB3X8kBoVbwIDAQAB",
   "permissions": ["activeTab", "scripting", "storage", "offscreen", "nativeMessaging"],
