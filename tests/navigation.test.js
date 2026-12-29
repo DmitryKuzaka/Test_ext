@@ -42,10 +42,9 @@ test("Auto advance and stop before completion", {timeout:90000}, async t=>{
       return r.fulfill({json:{done:true,done_reason:"load"}});
     }
     ++calls;
-    const groups=JSON.parse(r.request().postDataJSON().messages[1].content);
-    console.log("Step",calls,groups.map(g=>g.type));
-    const answers=groups.map(g=>({id:g.id,answer:"1",choices:Object.keys(g.options||{}).slice(0,1)}));
-    await r.fulfill({json:{message:{content:JSON.stringify({answers})}}});
+    const fields=r.request().postDataJSON().format.properties;
+    const answers=Object.fromEntries(Object.entries(fields).map(([id,f])=>[id,f.enum?.[0] ?? f.items.enum.slice(0,1)]));
+    await r.fulfill({json:{message:{content:JSON.stringify(answers)}}});
   });
   await panel.goto("chrome-extension://"+id+"/panel.html"); await panel.waitForSelector("#solve:enabled",{timeout:5000});
   if (process.env.QUIZ_HOST_PING === "1") {

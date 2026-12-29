@@ -34,6 +34,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
   const extension=await first.send("Extensions.loadUnpacked",{path:build});
   const setup=ctx.pages()[0];
   await setup.goto("chrome-extension://"+extension.id+"/options.html");
+  await setup.waitForFunction(()=>!!document.querySelector("#duration").value);
 
   assert.equal(await setup.locator("#duration").textContent(),"2,0 с на переход");
   await setup.locator("#speed").press("Home");
@@ -129,6 +130,7 @@ test("Chrome extension against a local quiz and mocked API", {timeout:45000}, as
 
   assert.equal(calls,4);
   await panel.goto("chrome-extension://"+id+"/options.html");
+  await panel.waitForFunction(()=>!!document.querySelector("#duration").value);
   assert.equal(await panel.locator("#duration").textContent(),"4,0 с на переход");
   await click("#forget");
   await panel.locator("#forget").waitFor({state:"hidden"});

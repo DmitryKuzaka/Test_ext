@@ -33,7 +33,7 @@ export async function solve(groups, image, key, signal) {
   return validate(groups, data.answers);
 }
 
-function checkActions(group, actions) {
+export function checkActions(group, actions) {
   if (!Array.isArray(actions) || !actions.length || actions.length > group.fields.length) return [];
   const used = new Set(), radios = new Set(), result = [];
   for (const action of actions) {

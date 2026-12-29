@@ -29,7 +29,7 @@ test("launch is fixed, waits for readiness, and releases only its own port",asyn
   installPort(t,port);
   globalThis.fetch=async (url,opts)=>{
     assert.equal(url,"http://127.0.0.1:11434/api/show");
-    assert.deepEqual(JSON.parse(opts.body),{model:"qwen3-vl:4b"});
+    assert.deepEqual(JSON.parse(opts.body),{model:"qwen3-vl:4b-instruct"});
     if (++tries===1) throw new TypeError("starting");
     return Response.json({capabilities:["vision"]});
   };

@@ -45,8 +45,8 @@ $("check").onclick = async () => {
   $("check").disabled = true;
   $("connection").textContent = "Проверяю…";
   try {
-    await checkOllama(AbortSignal.timeout(6000));
-    $("connection").textContent = "Модель доступна";
+    const name=await checkOllama(AbortSignal.timeout(6000));
+    $("connection").textContent = "Модель доступна · "+name;
   } catch (e) {
     const unavailable = onDevice ? "Ollama выключена. Квиз попробует запустить её при решении." : "Нет связи с сервером";
     $("connection").textContent = e instanceof TypeError ? unavailable : e.message;

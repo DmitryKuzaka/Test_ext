@@ -43,11 +43,12 @@ test("wait for a question, solve in background and require ten uninterrupted for
   await other.setContent("<h1>Unrelated</h1><input>");
   let requests=0;
   await ctx.route("http://127.0.0.1:11434/api/chat",async route=>{
-    const {messages}=route.request().postDataJSON();
+    const {messages,model}=route.request().postDataJSON();
+    assert.equal(model,"qwen3-vl:4b-instruct");
     requests++;
     if (!messages.length) return route.fulfill({json:{done:true}});
     assert.match(messages[1].content,/2 \+ 2/);
-    return route.fulfill({json:{message:{content:JSON.stringify({answers:[{id:"q1",answer:"4",choices:[]}]})}}});
+    return route.fulfill({json:{message:{content:JSON.stringify({q1:"4"})}}});
   });
   await panel.goto("chrome-extension://"+id+"/panel.html");
   await panel.waitForSelector("#solve:enabled");
