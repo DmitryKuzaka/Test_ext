@@ -38,6 +38,8 @@ test("Windows helper accepts ping, refuses unknown clients and missing window", 
     using System.Diagnostics;
     class Timing {
       static void Main() {
+        if (CursorHost.StopRequested(0,0) || !CursorHost.StopRequested(-32768,0) ||
+            !CursorHost.StopRequested(0,-32768)) throw new Exception();
         foreach (var ms in new int[]{400,2000,4000}) {
           int steps=0, x=1000, y=0;
           var clock=Stopwatch.StartNew();

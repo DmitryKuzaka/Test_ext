@@ -110,4 +110,17 @@ test("wait for a question, solve in background and require ten uninterrupted for
   assert.equal(await quiz.locator("input").inputValue(),"");
   assert.equal((await moves()).length,2);
   assert.equal(requests,2);
+  for (const key of ["left","Escape"]) {
+    const count=(await moves()).length;
+    await click();
+    await waitForSession(s=>s.moves.length>count);
+    await quiz.mouse.move(90,90,{steps:5});
+    await quiz.evaluate(()=>window.dispatchEvent(new MouseEvent("mousedown",{button:0})));
+    assert.ok(await panel.evaluate(async()=>(await chrome.storage.session.get("view")).view.running));
+    if (key==="left") await quiz.mouse.click(90,90);
+    else await quiz.keyboard.press(key);
+    await waitText("Остановлено");
+    await waitForSession(s=>!s.view.running);
+    assert.equal(await quiz.locator("input").inputValue(),"");
+  }
 });

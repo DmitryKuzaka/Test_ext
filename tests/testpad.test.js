@@ -31,11 +31,22 @@ test("Online Test Pad recognises progress, choices and blanks, never submits the
   assert.deepEqual(normal.progress,[1,3]);
   assert.equal(normal.groups[0].question,"Какой цвет?");
   assert.deepEqual(normal.groups[0].fields.map(f=>f.label),["Красный","Синий"]);
-  assert.ok((await use("f2",true,true)).point);
+  const box=await page.locator("input[type=radio]").last().boundingBox();
+  const [x,y]= (await use("f2",true,true)).point;
+  assert.equal(x,Math.round(box.x+box.width+4));
+  assert.ok(y>box.y && y<box.y+box.height);
   assert.ok((await use("f2",true,false)).ok);
   assert.equal((await next(false)).kind,"next");
   assert.equal((await next(true)).clicked,"next");
   assert.equal(await page.title(),"next");
+  await load(`<span class="qtext">Выберите цвет</span>
+    <label class="otp-input" style="display:block;width:500px">
+    <input type="checkbox" hidden><i class="indicator" aria-hidden="true"
+    style="display:inline-block;width:16px;height:16px"></i>Красный</label>`);
+  const icon=await page.locator(".indicator").boundingBox();
+  assert.equal((await use("f1",true,true)).point[0],Math.round(icon.x+icon.width+4));
+  await page.locator(".indicator").evaluate(el=>el.style.marginLeft="40px");
+  assert.ok((await use("f1",true,false)).skipped);
   const blanks=await load('<div class="fillinblank-contrainer">Назовите числа <input> и <input></div>',2);
   assert.equal(blanks.groups.length,2);
   assert.match(blanks.groups[1].question,/Назовите числа ___ и ___ .*2 из 2/);

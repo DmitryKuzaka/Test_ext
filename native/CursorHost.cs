@@ -88,7 +88,6 @@ class CursorHost {
         int x = Math.Min(view.Right-1, view.Left+p[0]), y = Math.Min(view.Bottom-1, view.Top+p[1]);
         IntPtr pipe = GetStdHandle(-10);
         string failed = Glide(start.X, start.Y, x, y, durationMs, (lastX, lastY, newX, newY) => {
-            Point current;
             Rect now;
             uint pending;
             if (foreground != GetForegroundWindow()) return "focus";
@@ -96,15 +95,15 @@ class CursorHost {
                 now.Left != view.Left || now.Top != view.Top ||
                 now.Right != view.Right || now.Bottom != view.Bottom) return "moved";
             if (!PeekNamedPipe(pipe, IntPtr.Zero, 0, IntPtr.Zero, out pending, IntPtr.Zero) || pending != 0 ||
-                GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 || GetAsyncKeyState(4) < 0 ||
-                GetAsyncKeyState(27) < 0 || !GetCursorPos(out current) ||
-                Math.Abs(current.X-lastX) > 2 || Math.Abs(current.Y-lastY) > 2) return "interrupted";
-            if ((newX != current.X || newY != current.Y) && !SetCursorPos(newX,newY)) return "cursor";
-            return null;
+                StopRequested(GetAsyncKeyState(1), GetAsyncKeyState(27))) return "interrupted";
+            // Reassert this frame even if the user moved the physical mouse.
+            return SetCursorPos(newX,newY) ? null : "cursor";
         });
-        if (failed != null) return failed;
-        Point end;
-        return GetCursorPos(out end) && end.X == x && end.Y == y ? null : "cursor";
+        return failed;
+    }
+
+    internal static bool StopRequested(short left, short escape) {
+        return left < 0 || escape < 0;
     }
 
     // Measure elapsed time rather than counting frames: Windows timer resolution varies.

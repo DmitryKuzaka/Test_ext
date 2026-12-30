@@ -165,20 +165,35 @@ export function scanPage(token) {
   const counter = counterText.match(/(\d+)\s*(?:из|of|\/)\s*(\d+)/i) ||
     text(containerBox).match(/(?:вопрос|question|страница|page)\s*№?\s*(\d+)\s*(?:из|of|\/)\s*(\d+)/i);
   const progress = counter ? [Number(counter[1]), Number(counter[2])] : null;
-  function center(el) {
+  function position(el,mark) {
     const r = el.getBoundingClientRect();
-    const x = r.left+r.width/2, y = r.top+r.height/2;
+    let x = r.left+r.width/2, y = r.top+r.height/2;
+    if (mark) {
+      const icon = el.querySelector(".indicator,.checkmark,.radio-indicator,.checkbox-indicator,[data-indicator]");
+      for (const candidate of [icon,mark]) {
+        if (!candidate) continue;
+        const b = candidate.getBoundingClientRect();
+        if (b.width<6 || b.width>48 || b.height<6 || b.height>48 ||
+            b.right<r.left-3 || b.left>r.right+3 || b.bottom<r.top || b.top>r.bottom ||
+            getComputedStyle(candidate).visibility==="hidden") continue;
+        x = b.right+4 < innerWidth ? b.right+4 : b.left-4;
+        y = b.top+b.height*0.55;
+        return [x,y,innerWidth,innerHeight].map(v=>Math.round(v*devicePixelRatio));
+      }
+      // Some widgets paint a marker with ::before and expose only a row.
+      x = r.left+Math.min(23,r.width*0.3);
+    }
     return [x,y,innerWidth,innerHeight].map(v=>Math.round(v*devicePixelRatio));
   }
-  function pointAt(el) {
+  function pointAt(el,mark) {
     const r = el.getBoundingClientRect();
     if (r.top<75 || r.bottom>innerHeight-45 || r.left<0 || r.right>innerWidth) {
       el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
     }
-    return center(el);
+    return position(el,mark);
   }
-  function stayed(el,point) {
-    return center(el).every((v,i)=>Math.abs(v-point[i])<=3);
+  function stayed(el,point,mark) {
+    return position(el,mark).every((v,i)=>Math.abs(v-point[i])<=3);
   }
   function use(action, prepare, replay) {
     if (document.hidden) return {paused:true};
@@ -191,11 +206,12 @@ export function scanPage(token) {
     if (replay && (type === "radio" ? group.fields.some(f=>value(records.get(f.id).el,type)) :
         type === "checkbox" ? value(el,type) : type === "select" ? el.selectedIndex > 0 : !!value(el,type))) return {skipped:true};
     const focus = target(el);
+    const mark = choice(type) && !dropdown(el) ? el : null;
     if (prepare) {
-      rec.point = pointAt(focus);
+      rec.point = pointAt(focus,mark);
       return {point:rec.point};
     }
-    if (rec.point && !stayed(focus,rec.point)) return {skipped:true};
+    if (rec.point && !stayed(focus,rec.point,mark)) return {skipped:true};
     if (choice(type)) {
       if (typeof v !== "boolean" || (type === "radio" && !v)) return {skipped:true};
       if (dropdown(el)) {
@@ -294,6 +310,29 @@ export function scanPage(token) {
   return {groups,progress,reviewed:!!reviewed, testId:quizList?.closest("[id]")?.id || containerBox?.dataset.quizId || "",
     visualQuestion,unsupported:!!padQuestion && !groups.length,
     sensitive: !!Array.from(document.querySelectorAll('input[type=password],input[autocomplete^="cc-"]')).find(shown)};
+}
+
+// Injected only after a stable question appears. Clicking Start on an
+// instruction page must still work when the extension is already waiting.
+export function watchStop(token,enable) {
+  const active = globalThis.__quizStop;
+  if (active && (enable || active.token===token)) {
+    active.controller.abort();
+    delete globalThis.__quizStop;
+  }
+  if (!enable) return true;
+  const controller = new AbortController();
+  globalThis.__quizStop = {token,controller};
+  function cancel(event) {
+    if (!event.isTrusted || (event.type==="mousedown" ? event.button!==0 : event.key!=="Escape")) return;
+    controller.abort();
+    if (globalThis.__quiz?.token===token) delete globalThis.__quiz;
+    chrome.runtime.sendMessage({type:"manualStop",token}).catch(()=>{});
+  }
+  const options = {capture:true,signal:controller.signal};
+  window.addEventListener("mousedown",cancel,options);
+  window.addEventListener("keydown",cancel,options);
+  return true;
 }
 
 export function useField(token, action, prepare, replay = false) {

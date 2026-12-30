@@ -1,4 +1,4 @@
-import {scanPage,useField,advanceQuiz} from "./page.js";
+import {scanPage,useField,advanceQuiz,watchStop} from "./page.js";
 import {moveSystemCursor,defaultSpeed} from "./cursor.js";
 import {onDevice} from "./ollama.js";
 import {startOllama} from "./startup.js";
@@ -131,6 +131,7 @@ async function interact(run,prepare,apply) {
       } catch (e) {
         run.signal.throwIfAborted();
         if (epoch!==run.epoch) continue;
+        if (e.cause==="interrupted") run.controller.abort();
         if (e.cause==="focus" || !(await focused(run))) { away(run); continue; }
         throw e;
       } finally { run.motion = null; }
@@ -320,6 +321,11 @@ async function start(commandId,tabId,popup) {
       const {progress,fingerprint} = run.page;
       if (run.seen.size >= 100) return status("Пауза после 100 страниц");
       run.seen.add(fingerprint);
+      if (run.mouse) {
+        run.watched = run.page;
+        await inject(run.page.target,watchStop,run.page.token,true);
+        run.signal.throwIfAborted();
+      }
       update({progress});
       status(progress ? "Вопрос " + progress.join(" из ") : "Решаю…");
       const actions = await answer(run);
@@ -335,6 +341,7 @@ async function start(commandId,tabId,popup) {
     }
   } finally {
     run.closeOllama?.();
+    if (run.watched) await inject(run.watched.target,watchStop,run.watched.token,false).catch(()=>{});
     try { if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument(); } catch {}
     current = null;
     running(false);
@@ -363,6 +370,12 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   update({commandId:command.id,running:!!current});
 });
 chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
+  if (msg.type==="manualStop" && current?.watched && sender.tab?.id===current.id &&
+      sender.documentId===current.watched.target.documentIds[0] && msg.token===current.watched.token) {
+    stop();
+    respond(true);
+    return;
+  }
   if (sender.url !== chrome.runtime.getURL("inference.html") || msg.type!=="working") return;
   if (current && !current.signal.aborted) {
     if (msg.stage==="retry") status("Повторяю запрос…");
