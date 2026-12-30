@@ -15,7 +15,35 @@ function providerUI() {
   $("cloud").hidden = local;
   $("status").textContent = $("key").value = "";
 }
-const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed});
+const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:""});
+$("searchScope").value=prefs.searchScope;
+$("searchOptions").hidden=prefs.searchScope==="off";
+$("searchScope").onchange=async()=>{
+  const searchScope=$("searchScope").value;
+  $("searchOptions").hidden=searchScope==="off";
+  await store.set({searchScope});
+};
+function searchUI(enabled) {
+  $("webKey").value="";
+  $("webKey").placeholder=enabled ? "Ключ сохранён в этом профиле" : "Необязательно";
+  $("removeWebKey").hidden=!enabled;
+  $("privacy").textContent=enabled ? "Текст вопроса передаётся в Ollama Web Search." :
+    "Ключевые слова вопроса передаются в Википедию. Ключ не нужен.";
+}
+searchUI(!!prefs.webKey);
+$("web").onsubmit=async event=>{
+  event.preventDefault();
+  const webKey=$("webKey").value.trim();
+  if (!/^[!-~]{8,512}$/.test(webKey)) return $("status").textContent="Проверьте ключ поиска";
+  await store.set({webKey});
+  searchUI(true);
+  $("status").textContent="Ключ поиска сохранён";
+};
+$("removeWebKey").onclick=async()=>{
+  await store.remove("webKey");
+  searchUI(false);
+  $("status").textContent="Ключ поиска удалён";
+};
 if (!onDevice) $("provider").options[0].textContent = "Сервер · " + new URL(ollama.endpoint).host;
 $("provider").value = prefs.provider;
 keyUI(!!(await store.get("key")).key);

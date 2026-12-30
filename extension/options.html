@@ -24,6 +24,25 @@
       <button type="button" class="secondary" id="forget">Удалить ключ</button>
       <p>Ключ хранится в Chrome. <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">Получить ключ ↗</a></p>
     </form>
+    <label for="searchScope">Поиск в интернете</label>
+    <select id="searchScope">
+      <option value="testpad">Только Online Test Pad</option>
+      <option value="all">На всех сайтах с тестами</option>
+      <option value="off">Выключен</option>
+    </select>
+    <section id="searchOptions">
+      <p id="privacy"></p>
+      <details>
+        <summary>Поиск по разным сайтам</summary>
+        <form id="web">
+          <label for="webKey">Ключ Ollama Web Search</label>
+          <input id="webKey" type="password" autocomplete="off" spellcheck="false" required>
+          <button>Сохранить ключ поиска</button>
+          <button type="button" class="secondary" id="removeWebKey">Удалить ключ поиска</button>
+          <p><a href="https://ollama.com/settings/keys" target="_blank" rel="noreferrer">Получить ключ Ollama ↗</a></p>
+        </form>
+      </details>
+    </section>
     <label class="mode">Снимок вкладки<input id="shot" type="checkbox"></label>
     <label class="mode">Курсор Windows<input id="mouse" type="checkbox"></label>
     <div id="motion">

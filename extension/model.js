@@ -1,5 +1,6 @@
 import {solve} from "./api.js";
 import {solveLocal,preload,onDevice} from "./ollama.js";
+import {research} from "./search.js";
 
 const controller = new AbortController();
 self.onmessage = async ({data})=>{
@@ -24,8 +25,14 @@ self.onmessage = async ({data})=>{
       timeout();
       self.postMessage({stage:retry ? "retry" : "solve",batch,total});
     }
-    const answers = local ? await solveLocal(groups,image,controller.signal,progress) :
-      await solve(groups,image,key,controller.signal);
+    let tasks=groups;
+    if (data.search && groups.length) {
+      self.postMessage({stage:"search"});
+      tasks=await research(groups,data.webKey,controller.signal);
+      self.postMessage({stage:"sources",count:tasks.filter(q=>q.sources).length});
+    }
+    const answers = local ? await solveLocal(tasks,image,controller.signal,progress) :
+      await solve(tasks,image,key,controller.signal);
     self.postMessage({answers});
   } catch (e) {
     const error = controller.signal.reason === "timeout" ? "Время ожидания истекло" :

@@ -31,7 +31,11 @@ p.error {color:#89371c}
 .options {margin:6vh auto;background:white;border-radius:16px;padding:22px}
 .options button {font-size:14px;padding:10px;margin:10px 0}
 .options p {font-size:13px}
-#key,#provider {display:block;width:100%;margin:6px 0 12px;padding:10px;border:1px solid #b9ccc6;border-radius:9px;background:white;color:inherit}
+.options input[type=password],.options select {display:block;width:100%;margin:6px 0 12px;padding:10px;border:1px solid #b9ccc6;border-radius:9px;background:white;color:inherit}
+#searchOptions {margin-bottom:14px}
+#privacy {text-align:left;margin:0 0 8px}
+summary {cursor:pointer;color:#006f5e}
+#web {padding-top:10px}
 .mode {padding:13px 0;cursor:pointer;font-weight:600;justify-content:space-between;border-top:1px solid #e8efec}
 input[type=checkbox] {width:18px;height:18px;accent-color:#006f5e;cursor:pointer}
 #motion {padding:0 0 12px}

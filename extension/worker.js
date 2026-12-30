@@ -2,6 +2,7 @@ import {scanPage,useField,advanceQuiz,watchStop} from "./page.js";
 import {moveSystemCursor,defaultSpeed} from "./cursor.js";
 import {onDevice} from "./ollama.js";
 import {startOllama} from "./startup.js";
+import {searchMode} from "./search.js";
 
 const store = chrome.storage.local;
 const access = "Нажмите значок Квиза на вкладке теста.";
@@ -23,7 +24,7 @@ function running(on) {
 }
 async function preferences() {
   await trusted;
-  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed});
+  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:""});
 }
 async function sourceTab(run) {
   run.signal.throwIfAborted();
@@ -59,7 +60,7 @@ async function scan(run,tab) {
   const content = JSON.stringify([result.progress,result.groups]);
   if (content.length > 120000) throw Error("Слишком много текста");
   return {token,target:{tabId:tab.id,documentIds:[documentId]},url:tab.url,
-    ...result,fingerprint:await digest(content)};
+    ...result,fingerprint:await digest(content+(run.search || ""))};
 }
 
 // Store the proposed actions together with the last completed group on this page.
@@ -196,7 +197,8 @@ async function ask(run) {
   try {
     const prepare = local && onDevice && !run.prepared;
     if (prepare) status("Загружаю Qwen…");
-    const request = {type:"ask",groups,image,key,local,prepare};
+    const request = {type:"ask",groups,image,key,local,prepare,search:run.search,
+      webKey:run.search==="web" ? run.webKey : ""};
     let reply = await chrome.runtime.sendMessage(request);
     signal.throwIfAborted();
     if (prepare && reply?.offline) {
@@ -311,6 +313,7 @@ async function start(commandId,tabId,popup) {
     // Let Chrome return focus from the toolbar popup before checking the tab.
     if (popup) await delay(250);
     const tab = await sourceTab(run);
+    run.search=searchMode(tab.url,run.searchScope,run.webKey);
     await focused(run);
     run.page = await waitForPage(run,tab);
     run.waiting = false;
@@ -326,7 +329,7 @@ async function start(commandId,tabId,popup) {
         await inject(run.page.target,watchStop,run.page.token,true);
         run.signal.throwIfAborted();
       }
-      update({progress});
+      update({progress,sources:null});
       status(progress ? "Вопрос " + progress.join(" из ") : "Решаю…");
       const actions = await answer(run);
       if (!actions) return;
@@ -355,7 +358,7 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   if (current && area==="local") {
     if (changes.speed) current.speed = changes.speed.newValue;
     if (changes.shot && current.waiting) current.shot = !!changes.shot.newValue;
-    if (changes.mouse) stop();
+    if (changes.mouse || changes.searchScope || changes.webKey) stop();
   }
   if (area!=="session") return;
   const command = changes.command?.newValue;
@@ -378,6 +381,8 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
   }
   if (sender.url !== chrome.runtime.getURL("inference.html") || msg.type!=="working") return;
   if (current && !current.signal.aborted) {
+    if (msg.stage==="search") status(current.search==="web" ? "Ищу в интернете…" : "Ищу в Википедии…");
+    if (msg.stage==="sources") update({sources:msg.count});
     if (msg.stage==="retry") status("Повторяю запрос…");
     if (msg.stage==="solve") status(msg.total>1 ? "Решаю "+msg.batch+" из "+msg.total : "Готовлю ответы…");
   }

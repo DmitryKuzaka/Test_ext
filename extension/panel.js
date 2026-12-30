@@ -1,4 +1,5 @@
 import {onDevice} from "./ollama.js";
+import {searchMode} from "./search.js";
 
 const $ = id=>document.getElementById(id);
 const button = $("solve");
@@ -10,7 +11,7 @@ function render(state={}) {
   running = !!state.running;
   button.textContent = running ? "Остановить" : "Запустить";
   button.setAttribute("aria-pressed",String(running));
-  $("engine").textContent = model;
+  $("engine").textContent = state.sources===0 && running ? "Без подсказок из сети" : model;
   $("progress").hidden = !state.progress;
   if (state.progress) {
     $("progress").max = state.progress[1];
@@ -43,9 +44,12 @@ document.addEventListener("keydown",e=>{ if (e.key==="Escape" && running) button
 async function init() {
   popup = !await chrome.tabs.getCurrent();
   windowId = (await chrome.windows.getCurrent()).id;
-  const {provider,shot} = await chrome.storage.local.get({provider:"local",shot:false});
+  const {provider,shot,searchScope,webKey} = await chrome.storage.local.get({provider:"local",shot:false,searchScope:"testpad",webKey:""});
+  const [tab]=await chrome.tabs.query({active:true,windowId});
+  const search=searchMode(tab?.url || "about:blank",searchScope,webKey);
   const qwen = onDevice ? "Qwen · локально" : "Qwen · сервер";
   model = (provider === "deepseek" ? "DeepSeek · API" : qwen) + (shot ? " + снимок" : "");
+  if (search) model=(provider==="deepseek" ? "DeepSeek" : "Qwen")+(search==="wiki" ? " + Вики" : " + веб")+(shot ? " + снимок" : "");
   let updated = false;
   chrome.storage.onChanged.addListener((changes,area)=>{
     if (area!=="session" || !changes.view) return;
