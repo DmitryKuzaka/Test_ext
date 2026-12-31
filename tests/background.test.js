@@ -44,7 +44,7 @@ test("wait for a question, solve in background and require ten uninterrupted for
   let requests=0;
   await ctx.route("http://127.0.0.1:11434/api/chat",async route=>{
     const {messages,model}=route.request().postDataJSON();
-    assert.equal(model,"qwen3-vl:4b-instruct");
+    assert.equal(model,"qwen3:8b");
     requests++;
     if (!messages.length) return route.fulfill({json:{done:true}});
     assert.match(messages[1].content,/2 \+ 2/);

@@ -1,5 +1,5 @@
 import {solve} from "./api.js";
-import {solveLocal,preload,onDevice} from "./ollama.js";
+import {solveLocal,preload,onDevice,configureModel,needsReasoning} from "./ollama.js";
 import {research} from "./search.js";
 
 const controller = new AbortController();
@@ -13,6 +13,8 @@ self.onmessage = async ({data})=>{
   }
   try {
     timeout();
+    if (local) configureModel(data.accurate && (!data.search ||
+      needsReasoning(groups.map(q=>({question:q.question,sources:true})))),image);
     if (local && onDevice && data.prepare) {
       try { await preload(controller.signal); }
       catch (e) {
@@ -21,15 +23,17 @@ self.onmessage = async ({data})=>{
         return self.postMessage({offline:true});
       }
     }
-    function progress(batch,total,retry) {
+    function progress(batch,total,retry,thinking) {
       timeout();
-      self.postMessage({stage:retry ? "retry" : "solve",batch,total});
+      self.postMessage({stage:retry ? "retry" : thinking ? "thinking" : "solve",batch,total});
     }
     let tasks=groups;
     if (data.search && groups.length) {
       self.postMessage({stage:"search"});
-      tasks=await research(groups,data.webKey,controller.signal);
-      self.postMessage({stage:"sources",count:tasks.filter(q=>q.sources).length});
+      let warning="";
+      tasks=await research(groups,data.webKey,controller.signal,message=>{warning=message;});
+      self.postMessage({stage:"sources",count:tasks.filter(q=>q.sources).length,warning});
+      if (local) configureModel(data.accurate && needsReasoning(tasks),image);
     }
     const answers = local ? await solveLocal(tasks,image,controller.signal,progress) :
       await solve(tasks,image,key,controller.signal);

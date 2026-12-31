@@ -11,7 +11,7 @@ function render(state={}) {
   running = !!state.running;
   button.textContent = running ? "Остановить" : "Запустить";
   button.setAttribute("aria-pressed",String(running));
-  $("engine").textContent = state.sources===0 && running ? "Без подсказок из сети" : model;
+  $("engine").textContent = state.searchWarning || (state.sources===0 && running ? "Без подсказок из сети" : model);
   $("progress").hidden = !state.progress;
   if (state.progress) {
     $("progress").max = state.progress[1];

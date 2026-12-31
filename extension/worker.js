@@ -24,7 +24,7 @@ function running(on) {
 }
 async function preferences() {
   await trusted;
-  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:""});
+  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:"",accurate:true});
 }
 async function sourceTab(run) {
   run.signal.throwIfAborted();
@@ -60,7 +60,7 @@ async function scan(run,tab) {
   const content = JSON.stringify([result.progress,result.groups]);
   if (content.length > 120000) throw Error("Слишком много текста");
   return {token,target:{tabId:tab.id,documentIds:[documentId]},url:tab.url,
-    ...result,fingerprint:await digest(content+(run.search || ""))};
+    ...result,fingerprint:await digest(JSON.stringify(["1.8",run.provider,run.search,run.accurate,run.shot,content]))};
 }
 
 // Store the proposed actions together with the last completed group on this page.
@@ -197,7 +197,7 @@ async function ask(run) {
   try {
     const prepare = local && onDevice && !run.prepared;
     if (prepare) status("Загружаю Qwen…");
-    const request = {type:"ask",groups,image,key,local,prepare,search:run.search,
+    const request = {type:"ask",groups,image,key,local,prepare,search:run.search,accurate:run.accurate,
       webKey:run.search==="web" ? run.webKey : ""};
     let reply = await chrome.runtime.sendMessage(request);
     signal.throwIfAborted();
@@ -358,7 +358,7 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   if (current && area==="local") {
     if (changes.speed) current.speed = changes.speed.newValue;
     if (changes.shot && current.waiting) current.shot = !!changes.shot.newValue;
-    if (changes.mouse || changes.searchScope || changes.webKey) stop();
+    if (changes.mouse || changes.searchScope || changes.webKey || changes.accurate) stop();
   }
   if (area!=="session") return;
   const command = changes.command?.newValue;
@@ -382,7 +382,8 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
   if (sender.url !== chrome.runtime.getURL("inference.html") || msg.type!=="working") return;
   if (current && !current.signal.aborted) {
     if (msg.stage==="search") status(current.search==="web" ? "Ищу в интернете…" : "Ищу в Википедии…");
-    if (msg.stage==="sources") update({sources:msg.count});
+    if (msg.stage==="sources") update({sources:msg.count,searchWarning:msg.warning});
+    if (msg.stage==="thinking") status("Обдумываю ответ…");
     if (msg.stage==="retry") status("Повторяю запрос…");
     if (msg.stage==="solve") status(msg.total>1 ? "Решаю "+msg.batch+" из "+msg.total : "Готовлю ответы…");
   }
@@ -406,7 +407,7 @@ chrome.tabs.onActivated.addListener(info=>{
   if (current && current.id!==info.tabId) away(current);
   else if (current) refreshFocus(current);
   else {
-    update({text:"",hint:"",error:false});
+    update({text:"",hint:"",error:false,searchWarning:"",sources:null});
     chrome.action.setBadgeText({text:""});
   }
 });

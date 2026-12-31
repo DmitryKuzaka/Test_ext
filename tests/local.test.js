@@ -49,7 +49,7 @@ test("Local Ollama in Chrome", {timeout:540000}, async t=>{
     await ctx.route("http://127.0.0.1:11434/api/chat",async r=>{
       assert.equal(await r.request().headerValue("authorization"),null);
       const {model,messages}=r.request().postDataJSON();
-      if (model==="qwen3-vl:4b-instruct") return r.fulfill({status:404,body:"not installed"});
+      if (model==="qwen3:8b" || model==="qwen3-vl:4b-instruct") return r.fulfill({status:404,body:"not installed"});
       assert.equal(model,"qwen3-vl:4b");
       if (offline) {
         assert.deepEqual(messages,[]);

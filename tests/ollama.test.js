@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {solveLocal} from "../extension/ollama.js";
+import {solveLocal,configureModel,needsReasoning} from "../extension/ollama.js";
 
 const groups=[
   {id:"q1",question:"Столица Италии?",fields:[
@@ -8,6 +8,34 @@ const groups=[
     {id:"f2",type:"radio",label:"Рим",set:1}]},
   {id:"q2",question:"6 × 7?",fields:[{id:"f3",type:"number",label:""}]}
 ];
+
+test("use reasoning when evidence is missing or the question involves calculations or negation",()=>{
+  assert.equal(needsReasoning(groups),true);
+  const fact={question:"Столица Италии?",sources:"Рим — столица Италии."};
+  assert.equal(needsReasoning([fact]),false);
+  for (const question of ["Какой ответ НЕ подходит?","Сколько будет 12 × 6?","Вычислите площадь круга"]) {
+    assert.ok(needsReasoning([fact,{...fact,question}]));
+  }
+});
+
+test("never fill from truncated reasoning or silently retry without reasoning",async t=>{
+  configureModel(true,false);
+  t.after(()=>configureModel(false,false));
+  const calls=mock(t,()=>({done_reason:"length",message:{content:'{"q1":"Рим"}'}}));
+  await assert.rejects(solveLocal(groups,null,new AbortController().signal,()=>{}),/не закончила/);
+  assert.equal(calls.length,1);
+});
+
+test("reasoning only for text, fall back to vision Instruct when 8B is absent",async t=>{
+  t.after(()=>configureModel(false,false));
+  const calls=mock(t,n=>n===2 ? new Response("",{status:404}) : {message:{content:'{"q1":"Рим"}'}});
+  for (const image of [null,null,"data:image/jpeg;base64,AAAA"]) {
+    configureModel(true,image);
+    await solveLocal([groups[0]],image,new AbortController().signal,()=>{});
+  }
+  assert.deepEqual(calls.map(c=>[c.model,c.think]),[
+    ["qwen3:8b",true],["qwen3:8b",true],["qwen3-vl:4b-instruct",false],["qwen3-vl:4b-instruct",false]]);
+});
 
 function mock(t,respond) {
   const saved=globalThis.fetch;

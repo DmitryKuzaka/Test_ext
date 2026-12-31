@@ -10,10 +10,12 @@
   <main class="options">
     <header><img src="icon48.png" width="32" height="32" alt=""><h1>Настройки Квиза</h1></header>
     <select id="provider" aria-label="Модель">
-      <option value="local">Ollama · Qwen3 VL 4B</option>
+      <option value="local">Ollama · Qwen</option>
       <option value="deepseek">DeepSeek · платный API</option>
     </select>
     <div id="local">
+      <label class="mode" id="thinking">Обдумывать ответы<input id="accurate" type="checkbox"></label>
+      <p id="modelHint">Qwen3 8B для расчётов и вопросов без источников. Qwen VL для снимков и простых вопросов со справкой.</p>
       <button id="check">Проверить подключение</button>
       <p id="connection" role="status"></p>
     </div>

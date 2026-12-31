@@ -29,8 +29,11 @@ test("Chrome uses search results for short Qwen answers without submitting", {ti
     await ctx.route("http://127.0.0.1:11434/api/chat",r=>{
       const {messages}=r.request().postDataJSON();
       if (!messages.length) return r.fulfill({json:{done:true}});
-      assert.match(messages[1].content,/Фрагмент из сети/);
-      const q1=messages[1].content.includes("Фионы") ? "Шрек" : 38;
+      const math=messages[1].content.includes("250");
+      if (!math) assert.match(messages[1].content,/Фрагмент из сети/);
+      assert.equal(r.request().postDataJSON().model,math ? "qwen3:8b" : "qwen3-vl:4b-instruct");
+      assert.equal(r.request().postDataJSON().think,math);
+      const q1=math ? 101 : messages[1].content.includes("Фионы") ? "Шрек" : 38;
       return r.fulfill({json:{message:{content:JSON.stringify({q1})}}});
     });
   }
@@ -41,8 +44,10 @@ test("Chrome uses search results for short Qwen answers without submitting", {ti
   for (const [question,fields] of [
     ["Какой герой стал мужем принцессы Фионы?",["Король","Осёл","Шрек","Принц"].map(name=>
       '<label><input type="radio" name="a" value="'+name+'">'+name+'</label>').join("")],
-    ["Сколько попугаев в удаве?",'<input type="number">']
+    ["Сколько попугаев в удаве?",'<input type="number">'],
+    ["Сколько целых чисел от 1 до 250 включительно делятся на 3 или на 5, но не на оба числа?",'<input type="number">']
   ]) {
+    if (answers.length===2) await panel.evaluate(()=>chrome.storage.local.set({searchScope:"off"}));
     await quiz.setContent('<form onsubmit="document.title=1;return false"><fieldset><legend>'+question+
       '</legend>'+fields+'</fieldset><button type="submit">Завершить</button></form>');
     await panel.locator("#solve").evaluate(b=>b.click());
@@ -50,10 +55,10 @@ test("Chrome uses search results for short Qwen answers without submitting", {ti
     const {view}=await panel.evaluate(()=>chrome.storage.session.get("view"));
     const answer=await quiz.evaluate(()=>document.querySelector("input:checked,input[type=number]")?.value);
     console.log(question,answer,view.text,"sources",view.sources);
-    assert.equal(view.sources,1);
+    if (answers.length<2) assert.equal(view.sources,1);
     assert.match(view.text,/Готово/);
     assert.equal(await quiz.title(),"");
     answers.push(answer);
   }
-  assert.deepEqual(answers,["Шрек","38"]);
+  assert.deepEqual(answers,["Шрек","38","101"]);
 });

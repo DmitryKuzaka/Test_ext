@@ -15,7 +15,8 @@ function providerUI() {
   $("cloud").hidden = local;
   $("status").textContent = $("key").value = "";
 }
-const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:""});
+const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:"",accurate:true});
+$("thinking").hidden=$("modelHint").hidden=!onDevice;
 $("searchScope").value=prefs.searchScope;
 $("searchOptions").hidden=prefs.searchScope==="off";
 $("searchScope").onchange=async()=>{
@@ -52,7 +53,7 @@ $("provider").onchange = async () => {
   providerUI();
   await store.set({provider:$("provider").value});
 };
-for (const id of ["mouse","shot"]) {
+for (const id of ["mouse","shot","accurate"]) {
   $(id).checked = prefs[id];
   $(id).onchange = ()=>{
     $("motion").hidden = !$("mouse").checked;
@@ -73,7 +74,7 @@ $("check").onclick = async () => {
   $("check").disabled = true;
   $("connection").textContent = "Проверяю…";
   try {
-    const name=await checkOllama(AbortSignal.timeout(6000));
+    const name=await checkOllama(AbortSignal.timeout(6000),$("accurate").checked,$("shot").checked);
     $("connection").textContent = "Модель доступна · "+name;
   } catch (e) {
     const unavailable = onDevice ? "Ollama выключена. Квиз попробует запустить её при решении." : "Нет связи с сервером";
