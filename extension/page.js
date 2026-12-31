@@ -1,7 +1,16 @@
 // Chrome serializes this function into the isolated world of the active document.
 export function scanPage(token) {
   const clean = s => (s || "").replace(/\s+/g, " ").trim();
-  const text = el => el?.getClientRects().length ? clean(el.innerText) : "";
+  const text = el => {
+    if (!el?.getClientRects().length) return "";
+    const raw=el.innerText || "";
+    // Whitespace determines which statements belong to a Python loop.
+    if (raw.includes("\n") && (el.matches("pre,code") || el.querySelector("pre,code") ||
+        /\b(?:print\s*\(|range\s*\(|for\s+\w+\s+in\b|while\s+.+:|def\s+\w+|console\.log|printf\s*\()/i.test(raw))) {
+      return raw.replace(/\u00a0/g," ").replace(/[ \t]+\n/g,"\n").trim();
+    }
+    return clean(raw);
+  };
   const labelledBy = el => (el.getAttribute("aria-labelledby") || "").split(/\s+/)
     .map(id => text(document.getElementById(id))).filter(Boolean).join(" ");
   const label = el => dropdown(el) ? clean(el.labels?.[0]?.textContent) :

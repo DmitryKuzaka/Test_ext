@@ -8,6 +8,7 @@ export function searchMode(url,scope,webKey) {
 }
 
 function queryFor(text,web) {
+  if (/\b(?:print|range)\s*\(/.test(text)) return "";
   // Avoid forwarding identifiers and free-form page content to a search service.
   if (!text || text.length>350 || /@|https?:|www\.|(?:\d[\s()+-]*){7}|[a-z\d_-]{28}|парол|телефон|адрес|почт[ауы]|фамили|логин|токен|паспорт|password|token|секрет|api.?key/i.test(text)) return "";
   const clean=text.replace(/\(пропуск \d+ из \d+\)/gi,"").replace(/_+/g," ").trim();

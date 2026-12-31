@@ -66,4 +66,6 @@ test("Online Test Pad recognises progress, choices and blanks, never submits the
   assert.ok((await next(false)).last);
   assert.ok((await next(true)).last);
   assert.equal(await page.title(),"");
+  const code=await load('<pre class="qtext">Что выведет программа?\nx = 5\nfor j in range(2):\n    x += 2\nprint(x)</pre><input type="text">');
+  assert.match(code.groups[0].question,/\n    x \+= 2\nprint/);
 });
