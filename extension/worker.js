@@ -24,7 +24,7 @@ function running(on) {
 }
 async function preferences() {
   await trusted;
-  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:"",accurate:true});
+  return store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"supported",webKey:"",accurate:true});
 }
 async function sourceTab(run) {
   run.signal.throwIfAborted();

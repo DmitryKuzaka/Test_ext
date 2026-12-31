@@ -15,7 +15,7 @@ function providerUI() {
   $("cloud").hidden = local;
   $("status").textContent = $("key").value = "";
 }
-const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"testpad",webKey:"",accurate:true});
+const prefs = await store.get({provider:"local",mouse:true,shot:false,speed:defaultSpeed,searchScope:"supported",webKey:"",accurate:true});
 $("thinking").hidden=$("modelHint").hidden=!onDevice;
 $("searchScope").value=prefs.searchScope;
 $("searchOptions").hidden=prefs.searchScope==="off";

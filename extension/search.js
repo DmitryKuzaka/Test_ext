@@ -2,7 +2,8 @@
 export function searchMode(url,scope,webKey) {
   const {protocol,hostname}=new URL(url);
   if (protocol!=="https:" && protocol!=="http:") return "";
-  if (scope!=="all" && !(scope==="testpad" && /(^|\.)onlinetestpad\.com$/.test(hostname))) return "";
+  const supported=scope==="supported" && /(^|\.)(onlinetestpad\.com|obrazovaka\.ru)$/.test(hostname);
+  if (!supported && scope!=="all" && !(scope==="testpad" && /(^|\.)onlinetestpad\.com$/.test(hostname))) return "";
   return webKey ? "web" : "wiki";
 }
 

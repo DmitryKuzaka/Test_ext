@@ -44,7 +44,7 @@ document.addEventListener("keydown",e=>{ if (e.key==="Escape" && running) button
 async function init() {
   popup = !await chrome.tabs.getCurrent();
   windowId = (await chrome.windows.getCurrent()).id;
-  const {provider,shot,searchScope,webKey} = await chrome.storage.local.get({provider:"local",shot:false,searchScope:"testpad",webKey:""});
+  const {provider,shot,searchScope,webKey} = await chrome.storage.local.get({provider:"local",shot:false,searchScope:"supported",webKey:""});
   const [tab]=await chrome.tabs.query({active:true,windowId});
   const search=searchMode(tab?.url || "about:blank",searchScope,webKey);
   const qwen = onDevice ? "Qwen · локально" : "Qwen · сервер";

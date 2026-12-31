@@ -4,6 +4,9 @@ import {research,searchMode} from "../extension/search.js";
 
 test("search stays on the configured sites and never includes local files",()=>{
   assert.equal(searchMode("https://onlinetestpad.com/test","testpad",""),"wiki");
+  assert.equal(searchMode("https://obrazovaka.ru/test/","supported",""),"wiki");
+  assert.equal(searchMode("https://obrazovaka.ru/test/","testpad",""),"");
+  assert.equal(searchMode("https://obrazovaka.ru.example/test/","supported",""),"");
   assert.equal(searchMode("https://www.onlinetestpad.com/test","testpad","secret"),"web");
   assert.equal(searchMode("https://onlinetestpad.com.example/test","testpad",""),"");
   assert.equal(searchMode("https://other.example/","all",""),"wiki");
