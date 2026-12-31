@@ -64,8 +64,29 @@ test("a rate limit preserves earlier sources and stops further requests",async t
   t.mock.method(globalThis,"fetch",async()=>++count===1 ?
     Response.json({results:[{title:"Заголовок",content:"Факт"}]}) : new Response("",{status:429}));
   const groups=["Столица Италии","Столица Франции","Столица Германии"].map(question=>({question}));
-  const answers=await research(groups,"test-key",new AbortController().signal);
+  const warnings=[];
+  const answers=await research(groups,"test-key",new AbortController().signal,w=>warnings.push(w));
+  assert.deepEqual(warnings,["Лимит поиска"]);
   assert.equal(count,2);
   assert.match(answers[0].sources,/Факт/);
   assert.deepEqual(answers.slice(1),groups.slice(1));
+});
+
+test("search falls back to shorter terms and ranks a passage after the introductory text",async t=>{
+  const queries=[];
+  t.mock.method(globalThis,"fetch",async url=>{
+    const params=new URL(url).searchParams;
+    queries.push(params.get("gsrsearch"));
+    if (queries.length===1) return Response.json({query:{search:[]}});
+    const extract="Вступление к статье. "+"Совершенно постороннее предложение. ".repeat(120)+
+      "Главный персонаж по имени ТайноеИмя отправился в путешествие.";
+    return Response.json({query:{pages:[{title:"Пример",extract}],search:[
+      {title:"Пример",snippet:"Дубликат"},{title:"Другая статья",snippet:"Другая версия"}]}});
+  });
+  const [task]=await research([{question:"Как зовут персонажа из мультфильма «Пример»?",
+    fields:[{label:"ТайноеИмя"}]}],"",new AbortController().signal);
+  assert.deepEqual(queries,["Пример мультфильм","Пример"]);
+  assert.match(task.sources,/ТайноеИмя/);
+  assert.match(task.sources,/Другая версия/);
+  assert.doesNotMatch(task.sources,/Дубликат/);
 });
